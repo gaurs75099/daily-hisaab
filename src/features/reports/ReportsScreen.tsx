@@ -1,28 +1,28 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import SafeAreaScreen from '../../components/SafeAreaScreen';
+import React, { useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import SafeAreaScreen from "../../components/SafeAreaScreen";
 import {
   FocusedThemeProps,
   withFocusedTheme,
-} from '../../components/common/FocusedTabGate';
-import DonutChart from '../../components/charts/DonutChart';
-import TrendChart from '../../components/charts/TrendChart';
-import BarChart from '../../components/charts/BarChart';
-import HorizontalBarChart from '../../components/charts/HorizontalBarChart';
-import { useTransactions } from '../../providers/TransactionProvider';
-import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
-import { scaleFont } from '../../theme/colors';
-import { formatMoney } from '../../utils/format';
+} from "../../components/common/FocusedTabGate";
+import DonutChart from "../../components/charts/DonutChart";
+import TrendChart from "../../components/charts/TrendChart";
+import BarChart from "../../components/charts/BarChart";
+import HorizontalBarChart from "../../components/charts/HorizontalBarChart";
+import { useTransactions } from "../../providers/TransactionProvider";
+import { useResponsiveLayout } from "../../hooks/useResponsiveLayout";
+import { scaleFont } from "../../theme/colors";
+import { formatMoney } from "../../utils/format";
 import {
   formatCompactMoney,
   getAvailableYears,
   getPeriodAnalytics,
   TimePeriod,
-} from '../../utils/analytics';
-import { translate, translateCategory } from '../../utils/translations';
+} from "../../utils/analytics";
+import { translate, translateCategory } from "../../utils/translations";
 
-type GraphType = 'line' | 'bar' | 'donut' | 'horizontal';
+type GraphType = "line" | "bar" | "donut" | "horizontal";
 
 const ReportsScreenInner = React.memo(function ReportsScreenInner({
   themeColors,
@@ -39,10 +39,10 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
   } = useResponsiveLayout();
 
   const periods: { key: TimePeriod; label: string }[] = [
-    { key: 'daily', label: translate('daily', language) },
-    { key: 'weekly', label: translate('weekly', language) },
-    { key: 'monthly', label: translate('monthly', language) },
-    { key: 'yearly', label: translate('yearly', language) },
+    { key: "daily", label: translate("daily", language) },
+    { key: "weekly", label: translate("weekly", language) },
+    { key: "monthly", label: translate("monthly", language) },
+    { key: "yearly", label: translate("yearly", language) },
   ];
 
   const graphTypes: {
@@ -50,16 +50,28 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
     label: string;
     icon: keyof typeof Ionicons.glyphMap;
   }[] = [
-    { key: 'line', label: translate('lineGraph', language), icon: 'trending-up' },
-    { key: 'bar', label: translate('barGraph', language), icon: 'bar-chart' },
-    { key: 'donut', label: translate('donutGraph', language), icon: 'pie-chart' },
-    { key: 'horizontal', label: translate('categoryBars', language), icon: 'list' },
+    {
+      key: "line",
+      label: translate("lineGraph", language),
+      icon: "trending-up",
+    },
+    { key: "bar", label: translate("barGraph", language), icon: "bar-chart" },
+    {
+      key: "donut",
+      label: translate("donutGraph", language),
+      icon: "pie-chart",
+    },
+    {
+      key: "horizontal",
+      label: translate("categoryBars", language),
+      icon: "list",
+    },
   ];
 
   const currentYear = new Date().getFullYear();
-  const [period, setPeriod] = useState<TimePeriod>('monthly');
+  const [period, setPeriod] = useState<TimePeriod>("daily");
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
-  const [graphType, setGraphType] = useState<GraphType>('line');
+  const [graphType, setGraphType] = useState<GraphType>("line");
   const [selectedIndex, setSelectedIndex] = useState(5);
 
   const availableYears = useMemo(
@@ -69,7 +81,7 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
 
   const activeYear = availableYears.includes(selectedYear)
     ? selectedYear
-    : availableYears[availableYears.length - 1] ?? currentYear;
+    : (availableYears[availableYears.length - 1] ?? currentYear);
 
   const yearIdx = availableYears.indexOf(activeYear);
   const canGoPrevYear = yearIdx > 0;
@@ -82,14 +94,12 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
 
   const handlePeriodChange = (nextPeriod: TimePeriod) => {
     setPeriod(nextPeriod);
-    if (nextPeriod === 'daily') {
+    if (nextPeriod === "daily") {
       setSelectedIndex(6);
-    } else if (nextPeriod === 'weekly' || nextPeriod === 'monthly') {
+    } else if (nextPeriod === "weekly" || nextPeriod === "monthly") {
       setSelectedIndex(5);
     } else {
-      setSelectedIndex(
-        activeYear === currentYear ? new Date().getMonth() : 11,
-      );
+      setSelectedIndex(activeYear === currentYear ? new Date().getMonth() : 11);
     }
   };
 
@@ -103,7 +113,7 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
 
   const donutData = useMemo(
     () =>
-      analytics.categoryBreakdown.map(item => ({
+      analytics.categoryBreakdown.map((item) => ({
         name: item.name,
         value: item.total,
         color: item.color,
@@ -112,18 +122,14 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
   );
 
   const avgLabel =
-    period === 'daily'
-      ? translate('avgPerDay', language)
-      : period === 'weekly'
-        ? translate('avgPerWeek', language)
-        : translate('avgPerMonth', language);
+    period === "daily"
+      ? translate("avgPerDay", language)
+      : period === "weekly"
+        ? translate("avgPerWeek", language)
+        : translate("avgPerMonth", language);
 
   const categoryCardWidth =
-    categoryColumns === 4
-      ? '23.6%'
-      : categoryColumns === 3
-        ? '31.8%'
-        : '48.4%';
+    categoryColumns === 4 ? "23.6%" : categoryColumns === 3 ? "31.8%" : "48.4%";
 
   return (
     <SafeAreaScreen style={{ backgroundColor: themeColors.bg }}>
@@ -142,12 +148,15 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                 { color: themeColors.text, fontSize: scaleFont(26, fontScale) },
               ]}
             >
-              {translate('statistics', language)}
+              {translate("statistics", language)}
             </Text>
             <Text
               style={[
                 styles.subtitle,
-                { color: themeColors.muted, fontSize: scaleFont(12, fontScale) },
+                {
+                  color: themeColors.muted,
+                  fontSize: scaleFont(12, fontScale),
+                },
               ]}
             >
               {analytics.rangeLabel} · {analytics.count}
@@ -164,7 +173,7 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
             },
           ]}
         >
-          {periods.map(item => {
+          {periods.map((item) => {
             const active = period === item.key;
             return (
               <Pressable
@@ -195,7 +204,7 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
           })}
         </View>
 
-        {period === 'yearly' && (
+        {period === "yearly" && (
           <View
             style={[
               styles.yearSelectorBar,
@@ -263,7 +272,7 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
             },
           ]}
         >
-          {graphTypes.map(item => {
+          {graphTypes.map((item) => {
             const active = graphType === item.key;
             return (
               <Pressable
@@ -310,15 +319,21 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
             <Text
               style={[
                 styles.summaryLabel,
-                { color: themeColors.muted, fontSize: scaleFont(11, fontScale) },
+                {
+                  color: themeColors.muted,
+                  fontSize: scaleFont(11, fontScale),
+                },
               ]}
             >
-              {translate('income', language)}
+              {translate("income", language)}
             </Text>
             <Text
               style={[
                 styles.summaryValue,
-                { color: themeColors.income, fontSize: scaleFont(16, fontScale) },
+                {
+                  color: themeColors.income,
+                  fontSize: scaleFont(16, fontScale),
+                },
               ]}
               numberOfLines={1}
               adjustsFontSizeToFit
@@ -338,15 +353,21 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
             <Text
               style={[
                 styles.summaryLabel,
-                { color: themeColors.muted, fontSize: scaleFont(11, fontScale) },
+                {
+                  color: themeColors.muted,
+                  fontSize: scaleFont(11, fontScale),
+                },
               ]}
             >
-              {translate('expense', language)}
+              {translate("expense", language)}
             </Text>
             <Text
               style={[
                 styles.summaryValue,
-                { color: themeColors.expense, fontSize: scaleFont(16, fontScale) },
+                {
+                  color: themeColors.expense,
+                  fontSize: scaleFont(16, fontScale),
+                },
               ]}
               numberOfLines={1}
               adjustsFontSizeToFit
@@ -366,10 +387,13 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
             <Text
               style={[
                 styles.summaryLabel,
-                { color: themeColors.muted, fontSize: scaleFont(11, fontScale) },
+                {
+                  color: themeColors.muted,
+                  fontSize: scaleFont(11, fontScale),
+                },
               ]}
             >
-              {translate('net', language)}
+              {translate("net", language)}
             </Text>
             <Text
               style={[
@@ -390,7 +414,7 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
           </View>
         </View>
 
-        {(graphType === 'line' || graphType === 'bar') && (
+        {(graphType === "line" || graphType === "bar") && (
           <>
             <View
               style={[
@@ -405,18 +429,21 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                 <Text
                   style={[
                     styles.chartTitle,
-                    { color: themeColors.text, fontSize: scaleFont(15, fontScale) },
+                    {
+                      color: themeColors.text,
+                      fontSize: scaleFont(15, fontScale),
+                    },
                   ]}
                 >
-                  {graphType === 'line'
-                    ? 'Income vs Expense Trend'
-                    : 'Income vs Expense Bars'}
+                  {graphType === "line"
+                    ? "Income vs Expense Trend"
+                    : "Income vs Expense Bars"}
                 </Text>
                 <Text style={[styles.chartSub, { color: themeColors.muted }]}>
                   {analytics.rangeLabel}
                 </Text>
               </View>
-              {graphType === 'line' ? (
+              {graphType === "line" ? (
                 <TrendChart
                   buckets={analytics.buckets}
                   colors={themeColors}
@@ -451,27 +478,37 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                     { backgroundColor: themeColors.expenseSoft },
                   ]}
                 >
-                  <Ionicons name="flame" size={18} color={themeColors.expense} />
+                  <Ionicons
+                    name="flame"
+                    size={18}
+                    color={themeColors.expense}
+                  />
                 </View>
                 <Text
                   style={[
                     styles.insightLabel,
-                    { color: themeColors.muted, fontSize: scaleFont(11, fontScale) },
+                    {
+                      color: themeColors.muted,
+                      fontSize: scaleFont(11, fontScale),
+                    },
                   ]}
                 >
-                  {translate('highestExpense', language)}
+                  {translate("highestExpense", language)}
                 </Text>
                 <Text
                   style={[
                     styles.insightValue,
-                    { color: themeColors.text, fontSize: scaleFont(18, fontScale) },
+                    {
+                      color: themeColors.text,
+                      fontSize: scaleFont(18, fontScale),
+                    },
                   ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
                   {analytics.peakExpenseBucket
                     ? formatMoney(analytics.peakExpenseBucket.expense)
-                    : '₹0'}
+                    : "₹0"}
                 </Text>
                 <Text
                   style={[styles.insightSub, { color: themeColors.muted }]}
@@ -479,7 +516,7 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                 >
                   {analytics.peakExpenseBucket
                     ? analytics.peakExpenseBucket.fullLabel
-                    : 'No expenses yet'}
+                    : "No expenses yet"}
                 </Text>
               </View>
 
@@ -507,7 +544,10 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                 <Text
                   style={[
                     styles.insightLabel,
-                    { color: themeColors.muted, fontSize: scaleFont(11, fontScale) },
+                    {
+                      color: themeColors.muted,
+                      fontSize: scaleFont(11, fontScale),
+                    },
                   ]}
                 >
                   {avgLabel}
@@ -515,7 +555,10 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                 <Text
                   style={[
                     styles.insightValue,
-                    { color: themeColors.text, fontSize: scaleFont(18, fontScale) },
+                    {
+                      color: themeColors.text,
+                      fontSize: scaleFont(18, fontScale),
+                    },
                   ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
@@ -526,14 +569,14 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                   style={[styles.insightSub, { color: themeColors.muted }]}
                   numberOfLines={1}
                 >
-                  {translate('savingsRate', language)}: {analytics.savingsRate}%
+                  {translate("savingsRate", language)}: {analytics.savingsRate}%
                 </Text>
               </View>
             </View>
           </>
         )}
 
-        {graphType === 'donut' && (
+        {graphType === "donut" && (
           <>
             <View
               style={[
@@ -570,12 +613,13 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                   No expenses in {analytics.rangeLabel.toLowerCase()}
                 </Text>
                 <Text style={[styles.emptySub, { color: themeColors.muted }]}>
-                  Switch to a wider period or add transactions to view category splits.
+                  Switch to a wider period or add transactions to view category
+                  splits.
                 </Text>
               </View>
             ) : (
               <View style={styles.categoryGrid}>
-                {analytics.categoryBreakdown.map(item => (
+                {analytics.categoryBreakdown.map((item) => (
                   <View
                     key={item.name}
                     style={[
@@ -594,7 +638,11 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                           { backgroundColor: `${item.color}20` },
                         ]}
                       >
-                        <Ionicons name={item.icon} size={18} color={item.color} />
+                        <Ionicons
+                          name={item.icon}
+                          size={18}
+                          color={item.color}
+                        />
                       </View>
                       <View
                         style={[
@@ -602,7 +650,9 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                           { backgroundColor: themeColors.surfaceElevated },
                         ]}
                       >
-                        <Text style={[styles.pctText, { color: themeColors.text }]}>
+                        <Text
+                          style={[styles.pctText, { color: themeColors.text }]}
+                        >
                           {item.percentage}%
                         </Text>
                       </View>
@@ -610,14 +660,19 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
                     <Text
                       style={[
                         styles.catName,
-                        { color: themeColors.text, fontSize: scaleFont(14, fontScale) },
+                        {
+                          color: themeColors.text,
+                          fontSize: scaleFont(14, fontScale),
+                        },
                       ]}
                       numberOfLines={1}
                     >
                       {translateCategory(item.name, language)}
                     </Text>
-                    <Text style={[styles.catCount, { color: themeColors.muted }]}>
-                      {item.count} transaction{item.count === 1 ? '' : 's'}
+                    <Text
+                      style={[styles.catCount, { color: themeColors.muted }]}
+                    >
+                      {item.count} transaction{item.count === 1 ? "" : "s"}
                     </Text>
                     <Text
                       style={[
@@ -655,7 +710,7 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
           </>
         )}
 
-        {graphType === 'horizontal' && (
+        {graphType === "horizontal" && (
           <View
             style={[
               styles.chartCard,
@@ -667,7 +722,7 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
           >
             <View style={styles.chartHeader}>
               <Text style={[styles.chartTitle, { color: themeColors.text }]}>
-                {translate('categories', language)}
+                {translate("categories", language)}
               </Text>
               <Text style={[styles.chartSub, { color: themeColors.muted }]}>
                 {analytics.rangeLabel}
@@ -691,71 +746,71 @@ const ReportsScreenInner = React.memo(function ReportsScreenInner({
   );
 });
 
-export default withFocusedTheme(ReportsScreenInner, 'reports');
+export default withFocusedTheme(ReportsScreenInner, "reports");
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingBottom: 100 },
   header: { marginTop: 10, marginBottom: 14 },
-  title: { fontSize: 26, fontWeight: '900' },
-  subtitle: { fontSize: 12, fontWeight: '600', marginTop: 2 },
+  title: { fontSize: 26, fontWeight: "900" },
+  subtitle: { fontSize: 12, fontWeight: "600", marginTop: 2 },
   periodBar: {
     height: 44,
     borderRadius: 14,
     borderWidth: 1,
     padding: 4,
-    flexDirection: 'row',
+    flexDirection: "row",
     marginBottom: 10,
   },
   periodChip: {
     flex: 1,
     borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
-  periodText: { fontSize: 12, fontWeight: '800' },
+  periodText: { fontSize: 12, fontWeight: "800" },
   compactChipText: { fontSize: 10 },
   yearSelectorBar: {
     height: 44,
     borderRadius: 14,
     borderWidth: 1,
     paddingHorizontal: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     marginBottom: 10,
   },
   yearStepBtn: {
     width: 34,
     height: 32,
     borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   yearCenter: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 6,
   },
-  yearLabel: { fontSize: 13, fontWeight: '800' },
+  yearLabel: { fontSize: 13, fontWeight: "800" },
   graphSwitch: {
     height: 44,
     borderRadius: 14,
     borderWidth: 1,
     padding: 4,
-    flexDirection: 'row',
+    flexDirection: "row",
     marginBottom: 12,
   },
   graphTab: {
     flex: 1,
     borderRadius: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 5,
   },
-  graphTabText: { fontSize: 12, fontWeight: '800' },
+  graphTabText: { fontSize: 12, fontWeight: "800" },
   summaryStrip: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 8,
     marginBottom: 14,
   },
@@ -765,25 +820,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingVertical: 11,
     paddingHorizontal: 10,
-    alignItems: 'center',
+    alignItems: "center",
   },
-  summaryLabel: { fontSize: 11, fontWeight: '700' },
-  summaryValue: { fontSize: 16, fontWeight: '900', marginTop: 4 },
+  summaryLabel: { fontSize: 11, fontWeight: "700" },
+  summaryValue: { fontSize: 16, fontWeight: "900", marginTop: 4 },
   chartCard: {
     borderRadius: 20,
     borderWidth: 1,
     padding: 16,
   },
   chartHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 12,
   },
-  chartTitle: { fontSize: 15, fontWeight: '800' },
-  chartSub: { fontSize: 11, fontWeight: '600' },
+  chartTitle: { fontSize: 15, fontWeight: "800" },
+  chartSub: { fontSize: 11, fontWeight: "600" },
   insightsGrid: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 10,
     marginTop: 12,
   },
@@ -797,24 +852,24 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 8,
   },
-  insightLabel: { fontSize: 11, fontWeight: '700' },
-  insightValue: { fontSize: 18, fontWeight: '900', marginTop: 3 },
-  insightSub: { fontSize: 11, fontWeight: '600', marginTop: 4 },
+  insightLabel: { fontSize: 11, fontWeight: "700" },
+  insightValue: { fontSize: 18, fontWeight: "900", marginTop: 3 },
+  insightSub: { fontSize: 11, fontWeight: "600", marginTop: 4 },
   donutCard: {
     borderRadius: 20,
     borderWidth: 1,
     paddingVertical: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 14,
   },
   categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
   },
   categoryCard: {
@@ -823,46 +878,46 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   catTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 10,
   },
   catIcon: {
     width: 36,
     height: 36,
     borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   pctPill: {
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  pctText: { fontSize: 11, fontWeight: '800' },
-  catName: { fontSize: 14, fontWeight: '800' },
-  catCount: { fontSize: 11, fontWeight: '600', marginTop: 2 },
-  catAmount: { fontSize: 16, fontWeight: '900', marginTop: 8, marginBottom: 8 },
+  pctText: { fontSize: 11, fontWeight: "800" },
+  catName: { fontSize: 14, fontWeight: "800" },
+  catCount: { fontSize: 11, fontWeight: "600", marginTop: 2 },
+  catAmount: { fontSize: 16, fontWeight: "900", marginTop: 8, marginBottom: 8 },
   progressTrack: {
     height: 5,
     borderRadius: 3,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   progressFill: {
-    height: '100%',
+    height: "100%",
     borderRadius: 3,
   },
   emptyCard: {
     borderRadius: 18,
     borderWidth: 1,
     padding: 20,
-    alignItems: 'center',
+    alignItems: "center",
   },
-  emptyTitle: { fontSize: 15, fontWeight: '800' },
+  emptyTitle: { fontSize: 15, fontWeight: "800" },
   emptySub: {
     fontSize: 13,
-    textAlign: 'center',
+    textAlign: "center",
     marginTop: 6,
     lineHeight: 19,
   },

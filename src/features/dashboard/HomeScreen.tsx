@@ -47,6 +47,24 @@ import {
   showSuccessToast,
 } from "../../utils/toast";
 
+type GreetingMeta = {
+  key: "goodMorning" | "goodAfternoon" | "goodEvening" | "goodNight";
+  icon: keyof typeof Ionicons.glyphMap;
+};
+
+function getGreetingMeta(hour: number): GreetingMeta {
+  if (hour >= 5 && hour < 12) {
+    return { key: "goodMorning", icon: "sunny-outline" };
+  }
+  if (hour >= 12 && hour < 16) {
+    return { key: "goodAfternoon", icon: "partly-sunny-outline" };
+  }
+  if (hour >= 16 && hour < 21) {
+    return { key: "goodEvening", icon: "cloudy-night-outline" };
+  }
+  return { key: "goodNight", icon: "moon-outline" };
+}
+
 const HomeScreenInner = React.memo(function HomeScreenInner({
   themeColors,
   language,
@@ -69,8 +87,11 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
   const [limit, setLimit] = useState(0);
   const [limitInput, setLimitInput] = useState("");
   const [editingLimit, setEditingLimit] = useState(false);
+  const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
   const limitInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const lastSmsSyncAt = useRef(0);
+
+  const greeting = getGreetingMeta(currentHour);
 
   const summary = useMemo(
     () => getCurrentMonthSummary(transactions),
@@ -89,6 +110,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
 
   useFocusEffect(
     useCallback(() => {
+      setCurrentHour(new Date().getHours());
       if (!loaded || !smsEnabled) return;
       const now = Date.now();
       if (now - lastSmsSyncAt.current < 30_000) return;
@@ -293,18 +315,25 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
             >
               Daily <Text style={{ color: themeColors.accent }}>Hisaab</Text>
             </Text>
-            <Text
-              style={[
-                styles.subtitle,
-                {
-                  color: themeColors.muted,
-                  fontSize: scaleFont(12, fontScale),
-                },
-              ]}
-            >
-              {translate("offlineLedger", language)} · {summary.monthName}{" "}
-              {summary.year}
-            </Text>
+            <View style={styles.greetingRow}>
+              <Ionicons
+                name={greeting.icon}
+                size={scaleFont(13, fontScale)}
+                color={themeColors.accent}
+              />
+              <Text
+                style={[
+                  styles.subtitle,
+                  {
+                    color: themeColors.muted,
+                    fontSize: scaleFont(12, fontScale),
+                  },
+                ]}
+              >
+                {translate(greeting.key, language)} · {summary.monthName}{" "}
+                {summary.year}
+              </Text>
+            </View>
           </View>
           <View style={styles.headerActions}>
             <Pressable
@@ -620,25 +649,6 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
           </View>
         </View>
 
-        {/* <Pressable
-          style={[
-            styles.smsSyncButton,
-            {
-              backgroundColor: themeColors.accentSoft,
-              borderColor: `${themeColors.accent}40`,
-            },
-          ]}
-          onPress={() => void handleSyncSms()}
-          disabled={smsSyncing}
-        >
-          <Ionicons name="sync-outline" size={18} color={themeColors.accent} />
-          <Text style={[styles.smsSyncText, { color: themeColors.accent }]}>
-            {smsSyncing
-              ? translate('syncingSms', language)
-              : translate('syncBankSms', language)}
-          </Text>
-        </Pressable> */}
-
         <View
           style={[
             styles.limitCard,
@@ -895,10 +905,15 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: -0.6,
   },
+  greetingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 2,
+  },
   subtitle: {
     fontSize: 12,
     fontWeight: "600",
-    marginTop: 2,
   },
   headerActions: {
     flexDirection: "row",
