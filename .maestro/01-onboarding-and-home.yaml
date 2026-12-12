@@ -1,0 +1,22 @@
+appId: com.anonymous.expensetrack
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Daily Hisaab"
+- tapOn:
+    text: "Skip"
+    optional: true
+- tapOn:
+    text: "Not now"
+    optional: true
+- assertVisible: "Total Balance"
+- assertVisible: "Monthly Expense Limit"
+- tapOn: "Add"
+- inputText: "25000"
+- tapOn: "Save"
+- assertVisible: "Limit: ₹25,000"
+- tapOn: "Edit"
+- eraseText
+- inputText: "30000"
+- tapOn: "Update"
+- assertVisible: "Limit: ₹30,000"

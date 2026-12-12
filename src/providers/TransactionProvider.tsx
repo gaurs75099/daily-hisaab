@@ -73,6 +73,14 @@ export function TransactionProvider({
   const syncInFlightRef = useRef(false);
   const lastAutoSyncAtRef = useRef(0);
   const dirtyRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const updateTransactionsState = useCallback(
     (updater: (current: Transaction[]) => Transaction[]) => {
@@ -310,7 +318,9 @@ export function TransactionProvider({
         };
       } finally {
         syncInFlightRef.current = false;
-        setSmsSyncing(false);
+        if (mountedRef.current) {
+          setSmsSyncing(false);
+        }
       }
     },
     [updateTransactionsState, upsertMany],
@@ -318,6 +328,7 @@ export function TransactionProvider({
 
   useEffect(() => {
     if (!loaded) return;
+    let active = true;
 
     const subscription = AppState.addEventListener('change', nextState => {
       if (nextState !== 'active') return;
@@ -328,7 +339,7 @@ export function TransactionProvider({
         hasSmsPermission(),
         AsyncStorage.getItem('hisabbook.smsEnabled'),
       ]).then(([granted, smsEnabledPref]) => {
-        if (!granted || smsEnabledPref === 'false') return;
+        if (!active || !granted || smsEnabledPref === 'false') return;
         lastAutoSyncAtRef.current = Date.now();
         return syncSms({ requestPermission: false }).catch(() => {
           lastAutoSyncAtRef.current = 0;
@@ -337,6 +348,7 @@ export function TransactionProvider({
     });
 
     return () => {
+      active = false;
       subscription.remove();
     };
   }, [loaded, syncSms]);

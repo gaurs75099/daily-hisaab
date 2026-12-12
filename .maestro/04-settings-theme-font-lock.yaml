@@ -1,0 +1,16 @@
+appId: com.anonymous.expensetrack
+---
+- launchApp
+- tapOn: "Settings"
+- assertVisible: "Settings"
+- tapOn: "Theme"
+- assertVisible: "Midnight Ocean"
+- tapOn: "Midnight Ocean"
+- tapOn: "Font Size"
+- assertVisible: "MD (Default)"
+- tapOn: "XL · Large (112%)"
+- tapOn: "Permissions"
+- assertVisible: "TRANSACTION CONTROLS"
+- tapOn: "Close"
+- tapOn: "App Lock"
+- assertVisible: "4-Digit PIN Lock"

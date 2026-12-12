@@ -135,24 +135,48 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
     }, [loaded, smsEnabled, syncSms]),
   );
 
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
+    let active = true;
     AsyncStorage.getItem("hisabbook.monthlyLimit").then((value) => {
+      if (!active) return;
       if (value) {
         const parsed = Number(value);
         setLimit(parsed);
         setLimitInput(String(parsed));
       }
     });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current) {
+        clearTimeout(focusTimerRef.current);
+        focusTimerRef.current = null;
+      }
+    };
   }, []);
 
   const startEditingLimit = () => {
     setEditingLimit(true);
-    setTimeout(() => {
+    if (focusTimerRef.current) {
+      clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = setTimeout(() => {
+      focusTimerRef.current = null;
       limitInputRef.current?.focus();
     }, 60);
   };
 
   const cancelEditingLimit = () => {
+    if (focusTimerRef.current) {
+      clearTimeout(focusTimerRef.current);
+      focusTimerRef.current = null;
+    }
     setLimitInput(limit > 0 ? String(limit) : "");
     setEditingLimit(false);
   };

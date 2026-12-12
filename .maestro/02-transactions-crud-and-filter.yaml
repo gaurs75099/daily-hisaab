@@ -1,0 +1,18 @@
+appId: com.anonymous.expensetrack
+---
+- launchApp
+- tapOn:
+    text: "Add transaction"
+- tapOn:
+    text: "0.00"
+- inputText: "450"
+- tapOn:
+    text: "e.g. Swiggy, Rahul, Electricity Bill"
+- inputText: "Swiggy Lunch"
+- tapOn:
+    text: "Save"
+- tapOn: "Transactions"
+- assertVisible: "Swiggy Lunch"
+- tapOn: "View Swiggy Lunch transaction"
+- assertVisible: "Transaction Details"
+- tapOn: "Close"

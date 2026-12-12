@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -98,9 +98,26 @@ export default function TransactionModal({
   );
   const [errors, setErrors] = useState<FormErrors>({});
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scheduleScrollToEnd = useCallback((delayMs: number) => {
+    if (scrollTimerRef.current) {
+      clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = setTimeout(() => {
+      scrollTimerRef.current = null;
+      scrollViewRef.current?.scrollToEnd({ animated: true });
+    }, delayMs);
+  }, []);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = null;
+      }
+      return;
+    }
     const showEvent =
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent =
@@ -116,6 +133,10 @@ export default function TransactionModal({
     return () => {
       showSub.remove();
       hideSub.remove();
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = null;
+      }
     };
   }, [visible]);
 
@@ -312,9 +333,7 @@ export default function TransactionModal({
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       if (nextErrors.note && !nextErrors.amount) {
-        setTimeout(() => {
-          scrollViewRef.current?.scrollToEnd({ animated: true });
-        }, 80);
+        scheduleScrollToEnd(80);
       }
       return;
     }
@@ -760,9 +779,7 @@ export default function TransactionModal({
                 if (errors.note) setErrors(prev => ({ ...prev, note: undefined }));
               }}
               onFocus={() => {
-                setTimeout(() => {
-                  scrollViewRef.current?.scrollToEnd({ animated: true });
-                }, 120);
+                scheduleScrollToEnd(120);
               }}
               multiline
               numberOfLines={4}

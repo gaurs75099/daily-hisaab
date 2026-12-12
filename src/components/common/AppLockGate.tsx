@@ -47,6 +47,14 @@ export default function AppLockGate() {
 
   const backgroundAtRef = useRef<number | null>(null);
   const biometricBusyRef = useRef(false);
+  const shakeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+
+  useEffect(() => {
+    return () => {
+      shakeAnimRef.current?.stop();
+      shakeAnimRef.current = null;
+    };
+  }, []);
 
   const triggerBiometricPrompt = useCallback(async () => {
     if (!biometricLockEnabled || biometricBusyRef.current) return;
@@ -112,7 +120,8 @@ export default function AppLockGate() {
   }, [isLocked, biometricLockEnabled, triggerBiometricPrompt]);
 
   const runShake = () => {
-    Animated.sequence([
+    shakeAnimRef.current?.stop();
+    const anim = Animated.sequence([
       Animated.timing(shakeAnim, {
         toValue: -10,
         duration: 50,
@@ -138,7 +147,9 @@ export default function AppLockGate() {
         duration: 45,
         useNativeDriver: true,
       }),
-    ]).start();
+    ]);
+    shakeAnimRef.current = anim;
+    anim.start();
   };
 
   const handleDigit = async (digit: string) => {

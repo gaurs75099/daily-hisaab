@@ -193,6 +193,8 @@ export function AppPreferencesProvider({
   const [appLocked, setAppLocked] = useState(false);
 
   useEffect(() => {
+    let active = true;
+
     Promise.all([
       AsyncStorage.getItem(THEME_KEY),
       AsyncStorage.getItem(LANGUAGE_KEY),
@@ -224,6 +226,7 @@ export function AppPreferencesProvider({
           savedBioLock,
           savedPinLock,
         ]) => {
+          if (!active) return;
           if (savedTheme && VALID_THEMES.has(savedTheme as ThemeName)) {
             setThemeState(savedTheme as ThemeName);
           }
@@ -255,8 +258,12 @@ export function AppPreferencesProvider({
         },
       )
       .finally(() => {
-        setPrefsHydrated(true);
+        if (active) setPrefsHydrated(true);
       });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const setTheme = useCallback((value: ThemeName) => {

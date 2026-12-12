@@ -66,9 +66,10 @@ export function withFocusedTheme(
 
     useEffect(() => {
       if (!ready || !isFocused) return;
+      let anim: Animated.CompositeAnimation;
       if (!hasAnimatedMountRef.current) {
         hasAnimatedMountRef.current = true;
-        Animated.parallel([
+        anim = Animated.parallel([
           Animated.timing(fadeAnim, {
             toValue: 1,
             duration: 210,
@@ -79,15 +80,20 @@ export function withFocusedTheme(
             duration: 210,
             useNativeDriver: true,
           }),
-        ]).start();
+        ]);
+        anim.start();
       } else {
         fadeAnim.setValue(0.9);
-        Animated.timing(fadeAnim, {
+        anim = Animated.timing(fadeAnim, {
           toValue: 1,
           duration: 140,
           useNativeDriver: true,
-        }).start();
+        });
+        anim.start();
       }
+      return () => {
+        anim.stop();
+      };
     }, [ready, isFocused, fadeAnim, slideAnim]);
 
     if (!ready) {

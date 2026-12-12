@@ -6,6 +6,27 @@ const PIN_SECURE_KEY = 'daily_hisaab_pin_hash';
 const PIN_FALLBACK_KEY = 'hisabbook.pinHashFallback';
 const PIN_SALT = 'daily-hisaab::pin-v1::offline';
 
+type SecureStoreModule = typeof import('expo-secure-store');
+type LocalAuthModule = typeof import('expo-local-authentication');
+
+function getSecureStoreModule(): SecureStoreModule | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-secure-store') as SecureStoreModule;
+  } catch {
+    return null;
+  }
+}
+
+function getLocalAuthModule(): LocalAuthModule | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-local-authentication') as LocalAuthModule;
+  } catch {
+    return null;
+  }
+}
+
 export type BiometricInfo = {
   available: boolean;
   enrolled: boolean;
@@ -29,8 +50,8 @@ export function hashPin(pin: string): string {
 async function readSecureHash(): Promise<string | null> {
   if (Platform.OS !== 'web') {
     try {
-      const SecureStore = await import('expo-secure-store');
-      if (typeof SecureStore.getItemAsync === 'function') {
+      const SecureStore = getSecureStoreModule();
+      if (SecureStore && typeof SecureStore.getItemAsync === 'function') {
         const value = await SecureStore.getItemAsync(PIN_SECURE_KEY);
         if (value) return value;
       }
@@ -50,8 +71,8 @@ export async function savePin(pin: string): Promise<void> {
 
   if (Platform.OS !== 'web') {
     try {
-      const SecureStore = await import('expo-secure-store');
-      if (typeof SecureStore.setItemAsync === 'function') {
+      const SecureStore = getSecureStoreModule();
+      if (SecureStore && typeof SecureStore.setItemAsync === 'function') {
         await SecureStore.setItemAsync(PIN_SECURE_KEY, hashed);
         storedInSecureStore = true;
       }
@@ -82,8 +103,8 @@ export async function hasSavedPin(): Promise<boolean> {
 export async function clearPin(): Promise<void> {
   if (Platform.OS !== 'web') {
     try {
-      const SecureStore = await import('expo-secure-store');
-      if (typeof SecureStore.deleteItemAsync === 'function') {
+      const SecureStore = getSecureStoreModule();
+      if (SecureStore && typeof SecureStore.deleteItemAsync === 'function') {
         await SecureStore.deleteItemAsync(PIN_SECURE_KEY);
       }
     } catch {
@@ -104,8 +125,9 @@ export async function getBiometricInfo(): Promise<BiometricInfo> {
   }
 
   try {
-    const LocalAuth = await import('expo-local-authentication');
+    const LocalAuth = getLocalAuthModule();
     if (
+      !LocalAuth ||
       typeof LocalAuth.hasHardwareAsync !== 'function' ||
       typeof LocalAuth.isEnrolledAsync !== 'function'
     ) {
@@ -158,8 +180,8 @@ export async function authenticateWithBiometrics(
   }
 
   try {
-    const LocalAuth = await import('expo-local-authentication');
-    if (typeof LocalAuth.authenticateAsync !== 'function') {
+    const LocalAuth = getLocalAuthModule();
+    if (!LocalAuth || typeof LocalAuth.authenticateAsync !== 'function') {
       return {
         success: false,
         error: 'Biometric native module not linked in this build',

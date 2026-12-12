@@ -213,7 +213,7 @@ function extractMerchantOrPurpose(
   const candidates: (RegExp | null)[] = [
     /(?:upi|imps)\/(?:(?:dr|cr)\/)?[0-9a-z]+\/([A-Za-z0-9][A-Za-z0-9 &._'-]{1,36}?)(?=\/|\s+(?:on|ref|avl|bal|if|not)\b|[.,;]|$)/i,
     /;\s*([A-Za-z0-9][A-Za-z0-9 &._'-]{1,36}?)\s+credited\b/i,
-    /(?:\btrf\s+to\s+vpa\b|\btrf\s+to\b|\bto\s+vpa\b|\bpaid\s+to\b|\bsent\s+to\b|\btransferred\s+to\b|\bto\b)\s+(?!(?:your|a\/c|acct|account)\b)([A-Za-z0-9][A-Za-z0-9 &._@'-]{1,40}?)(?=\s+(?:on|ref|refno|via|using|from|towards|for|avl|bal|upi|if|not|dated)\b|[.,;()](?!\S)|$)/i,
+    /(?:\btrf\s+to\s+vpa\b|\btrf\s+to\b|\bto\s+vpa\b|\bpaid\s+to\b|\bsent\s+to\b|\btransferred\s+to\b|\bto\b)\s+(?!(?:your|a\/c|acct|account)\b)([A-Za-z0-9][A-Za-z0-9 &._@'-]{1,40}?)(?=\s+(?:on|ref|refno|via|using|from|towards|for|avl|bal|upi|if|not|dated)\b|\s*[(\[]|[.,;](?!\S)|$)/i,
     /\bat\s+([A-Za-z0-9][A-Za-z0-9 &._'-]{1,36}?)(?=\s+(?:on|ref|via|using|from|avl|bal|upi|if|not)\b|[.,;]|$)/i,
     /\btowards\s+([A-Za-z0-9][A-Za-z0-9 &._'-]{1,36}?)(?=\s+(?:on|ref|via|from|avl|bal|for\s+\w+\s+\d{4})\b|[.,;]|$)/i,
     /\bfor\s+(?!(?:rs\.?|inr|₹|a\s+transaction|transaction|your\s+a\/c|a\/c)\b)([A-Za-z0-9][A-Za-z0-9 &._'-]{1,36}?)(?=\s+(?:on|ref|via|from|avl|bal|if|not)\b|[.,;]|$)/i,
@@ -257,7 +257,7 @@ function detectCategory(
   const combined = `${merchant ?? ''} ${cleanBody}`;
 
   if (type === 'income') {
-    if (/\b(?:refund|reversed|reversal|chargeback)\b/i.test(combined)) {
+    if (/\b(?:refund(?:ed)?|reversed|reversal|chargeback)\b/i.test(combined)) {
       return getCategoryByName('Refund');
     }
     if (/\b(?:cashback|reward|bonus|interest|dividend)\b/i.test(combined)) {
@@ -290,7 +290,7 @@ export function parseSmsTransaction(
   }
 
   const isRefundOrCashbackCredit =
-    /\b(?:refund|cashback|reversed)\b/i.test(cleanBody) &&
+    /\b(?:refund(?:ed)?|cashback|reversed)\b/i.test(cleanBody) &&
     /\b(?:credited|received|processed|deposited)\b/i.test(cleanBody);
 
   let type: 'income' | 'expense';

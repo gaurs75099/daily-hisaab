@@ -1,0 +1,11 @@
+appId: com.anonymous.expensetrack
+---
+- launchApp
+- tapOn: "Reports"
+- assertVisible: "Statistics"
+- tapOn: "Yearly"
+- assertVisible: "Jan"
+- tapOn: "Bar"
+- assertVisible: "Income vs Expense Bars"
+- tapOn: "Donut"
+- tapOn: "Bars"

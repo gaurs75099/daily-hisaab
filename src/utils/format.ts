@@ -1,5 +1,5 @@
 function formatIndianNumber(value: number): string {
-  if (!Number.isFinite(value)) return '0';
+  if (!Number.isFinite(value)) return '₹0';
   const negative = value < 0;
   const abs = Math.abs(value);
   const rounded = Math.round(abs * 100) / 100;

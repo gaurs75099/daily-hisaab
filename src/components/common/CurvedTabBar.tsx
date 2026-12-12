@@ -64,11 +64,15 @@ function CurvedTabButton({
   const [focusAnim] = useState(() => new Animated.Value(isFocused ? 1 : 0));
 
   useEffect(() => {
-    Animated.timing(focusAnim, {
+    const anim = Animated.timing(focusAnim, {
       toValue: isFocused ? 1 : 0,
       duration: 200,
       useNativeDriver: true,
-    }).start();
+    });
+    anim.start();
+    return () => {
+      anim.stop();
+    };
   }, [focusAnim, isFocused]);
 
   const opacity = focusAnim.interpolate({
@@ -163,7 +167,7 @@ export default function CurvedTabBar({
     circleScale.setValue(0.82);
     iconLift.setValue(6);
 
-    Animated.parallel([
+    const anim = Animated.parallel([
       Animated.spring(slideAnim, {
         toValue: targetCenterX,
         tension: 72,
@@ -182,7 +186,11 @@ export default function CurvedTabBar({
         friction: 8,
         useNativeDriver: true,
       }),
-    ]).start();
+    ]);
+    anim.start();
+    return () => {
+      anim.stop();
+    };
   }, [
     circleScale,
     effectiveWidth,

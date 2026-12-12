@@ -2,6 +2,7 @@ import React, {
   startTransition,
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -161,13 +162,43 @@ export default function SettingsScreen() {
     photosCanAskAgain: true,
   });
 
+  const mountedRef = useRef(true);
+  const smsSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rafIdsRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const rafIds = rafIdsRef.current;
+    return () => {
+      mountedRef.current = false;
+      if (smsSyncTimerRef.current) {
+        clearTimeout(smsSyncTimerRef.current);
+        smsSyncTimerRef.current = null;
+      }
+      rafIds.forEach(id => {
+        cancelAnimationFrame(id);
+      });
+      rafIds.clear();
+    };
+  }, []);
+
+  const scheduleFrame = useCallback((cb: () => void) => {
+    const id = requestAnimationFrame(() => {
+      rafIdsRef.current.delete(id);
+      if (!mountedRef.current) return;
+      cb();
+    });
+    rafIdsRef.current.add(id);
+  }, []);
+
   const selectedLanguage =
     languages.find(item => item.code === language) || languages[0];
 
   const refreshPermissions = useCallback(async (showSpinner = false) => {
-    if (showSpinner) setRefreshingPerms(true);
+    if (showSpinner && mountedRef.current) setRefreshingPerms(true);
     try {
       const status = await getAppPermissionStatus();
+      if (!mountedRef.current) return;
       setPermStatus(prev =>
         prev.smsGranted === status.smsGranted &&
         prev.notificationGranted === status.notificationGranted &&
@@ -181,7 +212,7 @@ export default function SettingsScreen() {
           : status,
       );
     } finally {
-      if (showSpinner) setRefreshingPerms(false);
+      if (showSpinner && mountedRef.current) setRefreshingPerms(false);
     }
   }, []);
 
@@ -190,13 +221,16 @@ export default function SettingsScreen() {
       getBackupFolderInfo(),
       listSavedBackups(),
     ]);
+    if (!mountedRef.current) return;
     setFolderLabel(info.label);
     setSavedBackups(list);
   }, []);
 
   const refreshBioStatus = useCallback(async () => {
     const info = await getBiometricInfo();
-    setBioInfo(info);
+    if (mountedRef.current) {
+      setBioInfo(info);
+    }
     return info;
   }, []);
 
@@ -402,7 +436,12 @@ export default function SettingsScreen() {
   const photosActive = permStatus.photosGranted && photosEnabled;
 
   const scheduleSmsSync = useCallback(() => {
-    setTimeout(() => {
+    if (smsSyncTimerRef.current) {
+      clearTimeout(smsSyncTimerRef.current);
+    }
+    smsSyncTimerRef.current = setTimeout(() => {
+      smsSyncTimerRef.current = null;
+      if (!mountedRef.current) return;
       void syncSms({ requestPermission: false }).catch(() => {});
     }, 250);
   }, [syncSms]);
@@ -414,7 +453,7 @@ export default function SettingsScreen() {
       return;
     }
     setApplyingTheme(value);
-    requestAnimationFrame(() => {
+    scheduleFrame(() => {
       startTransition(() => {
         setTheme(value);
       });
@@ -430,7 +469,7 @@ export default function SettingsScreen() {
       return;
     }
     setApplyingLanguage(code);
-    requestAnimationFrame(() => {
+    scheduleFrame(() => {
       startTransition(() => {
         setLanguage(code);
       });
@@ -446,7 +485,7 @@ export default function SettingsScreen() {
       return;
     }
     setApplyingFont(key);
-    requestAnimationFrame(() => {
+    scheduleFrame(() => {
       startTransition(() => {
         setFontScaleKey(key);
       });
