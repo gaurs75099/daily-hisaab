@@ -18,7 +18,7 @@ import {
 
 export type { ResolvedThemeName, ThemeName };
 
-export type FontScaleKey = 'small' | 'normal' | 'large' | 'xlarge';
+export type FontScaleKey = 'xs' | 'sm' | 'md' | 'xl' | 'xxl';
 
 export const FONT_SCALE_OPTIONS: {
   key: FontScaleKey;
@@ -27,27 +27,33 @@ export const FONT_SCALE_OPTIONS: {
   multiplier: number;
 }[] = [
   {
-    key: 'small',
-    label: 'Small',
-    subtitle: 'Compact view (88%)',
-    multiplier: 0.88,
+    key: 'xs',
+    label: 'XS',
+    subtitle: 'Extra Small',
+    multiplier: 0.84,
   },
   {
-    key: 'normal',
-    label: 'Default',
-    subtitle: 'Balanced readability (100%)',
+    key: 'sm',
+    label: 'SM',
+    subtitle: 'Small',
+    multiplier: 0.92,
+  },
+  {
+    key: 'md',
+    label: 'MD (Default)',
+    subtitle: 'Medium',
     multiplier: 1.0,
   },
   {
-    key: 'large',
-    label: 'Large',
-    subtitle: 'Easier reading (112%)',
+    key: 'xl',
+    label: 'XL',
+    subtitle: 'Large',
     multiplier: 1.12,
   },
   {
-    key: 'xlarge',
-    label: 'Extra Large',
-    subtitle: 'Maximum clarity (122%)',
+    key: 'xxl',
+    label: 'XXL',
+    subtitle: 'Extra Large',
     multiplier: 1.22,
   },
 ];
@@ -97,6 +103,7 @@ type ThemeLanguageContextValue = {
 };
 
 type PermissionPrefsContextValue = {
+  prefsHydrated: boolean;
   smsEnabled: boolean;
   notificationsEnabled: boolean;
   cameraEnabled: boolean;
@@ -104,6 +111,10 @@ type PermissionPrefsContextValue = {
   canViewTransactions: boolean;
   canEditTransactions: boolean;
   canDeleteTransactions: boolean;
+  appLockEnabled: boolean;
+  biometricLockEnabled: boolean;
+  pinLockEnabled: boolean;
+  appLocked: boolean;
   setSmsEnabled: (enabled: boolean) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setCameraEnabled: (enabled: boolean) => void;
@@ -111,6 +122,11 @@ type PermissionPrefsContextValue = {
   setCanViewTransactions: (enabled: boolean) => void;
   setCanEditTransactions: (enabled: boolean) => void;
   setCanDeleteTransactions: (enabled: boolean) => void;
+  setAppLockEnabled: (enabled: boolean) => void;
+  setBiometricLockEnabled: (enabled: boolean) => void;
+  setPinLockEnabled: (enabled: boolean) => void;
+  lockApp: () => void;
+  unlockApp: () => void;
 };
 
 type PreferencesContextValue = ThemeLanguageContextValue &
@@ -132,6 +148,9 @@ const PHOTOS_ENABLED_KEY = 'hisabbook.photosEnabled';
 const CAN_VIEW_TX_KEY = 'hisabbook.canViewTransactions';
 const CAN_EDIT_TX_KEY = 'hisabbook.canEditTransactions';
 const CAN_DELETE_TX_KEY = 'hisabbook.canDeleteTransactions';
+const APP_LOCK_ENABLED_KEY = 'hisabbook.appLockEnabled';
+const BIOMETRIC_LOCK_ENABLED_KEY = 'hisabbook.biometricLockEnabled';
+const PIN_LOCK_ENABLED_KEY = 'hisabbook.pinLockEnabled';
 
 const VALID_THEMES = new Set<ThemeName>([
   'system',
@@ -142,12 +161,14 @@ const VALID_THEMES = new Set<ThemeName>([
   'sunset',
 ]);
 
-const VALID_FONT_SCALES = new Set<FontScaleKey>([
-  'small',
-  'normal',
-  'large',
-  'xlarge',
-]);
+const VALID_FONT_SCALES = new Set<FontScaleKey>(['xs', 'sm', 'md', 'xl', 'xxl']);
+
+const LEGACY_FONT_SCALE_MAP: Record<string, FontScaleKey> = {
+  small: 'sm',
+  normal: 'md',
+  large: 'xl',
+  xlarge: 'xxl',
+};
 
 export function AppPreferencesProvider({
   children,
@@ -157,7 +178,8 @@ export function AppPreferencesProvider({
   const systemScheme = useColorScheme();
   const [theme, setThemeState] = useState<ThemeName>('system');
   const [language, setLanguageState] = useState<LanguageCode>('en');
-  const [fontScaleKey, setFontScaleKeyState] = useState<FontScaleKey>('normal');
+  const [fontScaleKey, setFontScaleKeyState] = useState<FontScaleKey>('md');
+  const [prefsHydrated, setPrefsHydrated] = useState(false);
   const [smsEnabled, setSmsEnabledState] = useState(true);
   const [notificationsEnabled, setNotificationsEnabledState] = useState(true);
   const [cameraEnabled, setCameraEnabledState] = useState(true);
@@ -165,6 +187,10 @@ export function AppPreferencesProvider({
   const [canViewTransactions, setCanViewTransactionsState] = useState(true);
   const [canEditTransactions, setCanEditTransactionsState] = useState(true);
   const [canDeleteTransactions, setCanDeleteTransactionsState] = useState(true);
+  const [appLockEnabled, setAppLockEnabledState] = useState(false);
+  const [biometricLockEnabled, setBiometricLockEnabledState] = useState(false);
+  const [pinLockEnabled, setPinLockEnabledState] = useState(false);
+  const [appLocked, setAppLocked] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -178,38 +204,59 @@ export function AppPreferencesProvider({
       AsyncStorage.getItem(CAN_VIEW_TX_KEY),
       AsyncStorage.getItem(CAN_EDIT_TX_KEY),
       AsyncStorage.getItem(CAN_DELETE_TX_KEY),
-    ]).then(
-      ([
-        savedTheme,
-        savedLanguage,
-        savedFontScale,
-        savedSms,
-        savedNotif,
-        savedCamera,
-        savedPhotos,
-        savedCanView,
-        savedCanEdit,
-        savedCanDelete,
-      ]) => {
-        if (savedTheme && VALID_THEMES.has(savedTheme as ThemeName)) {
-          setThemeState(savedTheme as ThemeName);
-        }
-        if (savedLanguage) setLanguageState(savedLanguage as LanguageCode);
-        if (
-          savedFontScale &&
-          VALID_FONT_SCALES.has(savedFontScale as FontScaleKey)
-        ) {
-          setFontScaleKeyState(savedFontScale as FontScaleKey);
-        }
-        if (savedSms === 'false') setSmsEnabledState(false);
-        if (savedNotif === 'false') setNotificationsEnabledState(false);
-        if (savedCamera === 'false') setCameraEnabledState(false);
-        if (savedPhotos === 'false') setPhotosEnabledState(false);
-        if (savedCanView === 'false') setCanViewTransactionsState(false);
-        if (savedCanEdit === 'false') setCanEditTransactionsState(false);
-        if (savedCanDelete === 'false') setCanDeleteTransactionsState(false);
-      },
-    );
+      AsyncStorage.getItem(APP_LOCK_ENABLED_KEY),
+      AsyncStorage.getItem(BIOMETRIC_LOCK_ENABLED_KEY),
+      AsyncStorage.getItem(PIN_LOCK_ENABLED_KEY),
+    ])
+      .then(
+        ([
+          savedTheme,
+          savedLanguage,
+          savedFontScale,
+          savedSms,
+          savedNotif,
+          savedCamera,
+          savedPhotos,
+          savedCanView,
+          savedCanEdit,
+          savedCanDelete,
+          savedAppLock,
+          savedBioLock,
+          savedPinLock,
+        ]) => {
+          if (savedTheme && VALID_THEMES.has(savedTheme as ThemeName)) {
+            setThemeState(savedTheme as ThemeName);
+          }
+          if (savedLanguage) setLanguageState(savedLanguage as LanguageCode);
+          if (savedFontScale) {
+            if (VALID_FONT_SCALES.has(savedFontScale as FontScaleKey)) {
+              setFontScaleKeyState(savedFontScale as FontScaleKey);
+            } else if (LEGACY_FONT_SCALE_MAP[savedFontScale]) {
+              setFontScaleKeyState(LEGACY_FONT_SCALE_MAP[savedFontScale]);
+            }
+          }
+          if (savedSms === 'false') setSmsEnabledState(false);
+          if (savedNotif === 'false') setNotificationsEnabledState(false);
+          if (savedCamera === 'false') setCameraEnabledState(false);
+          if (savedPhotos === 'false') setPhotosEnabledState(false);
+          if (savedCanView === 'false') setCanViewTransactionsState(false);
+          if (savedCanEdit === 'false') setCanEditTransactionsState(false);
+          if (savedCanDelete === 'false') setCanDeleteTransactionsState(false);
+
+          const bootAppLock = savedAppLock === 'true';
+          const bootBio = savedBioLock === 'true';
+          const bootPin = savedPinLock === 'true';
+          setAppLockEnabledState(bootAppLock);
+          setBiometricLockEnabledState(bootBio);
+          setPinLockEnabledState(bootPin);
+          if (bootAppLock && (bootBio || bootPin)) {
+            setAppLocked(true);
+          }
+        },
+      )
+      .finally(() => {
+        setPrefsHydrated(true);
+      });
   }, []);
 
   const setTheme = useCallback((value: ThemeName) => {
@@ -262,6 +309,35 @@ export function AppPreferencesProvider({
     void AsyncStorage.setItem(CAN_DELETE_TX_KEY, enabled ? 'true' : 'false');
   }, []);
 
+  const setAppLockEnabled = useCallback((enabled: boolean) => {
+    setAppLockEnabledState(enabled);
+    if (!enabled) {
+      setAppLocked(false);
+    }
+    void AsyncStorage.setItem(APP_LOCK_ENABLED_KEY, enabled ? 'true' : 'false');
+  }, []);
+
+  const setBiometricLockEnabled = useCallback((enabled: boolean) => {
+    setBiometricLockEnabledState(enabled);
+    void AsyncStorage.setItem(
+      BIOMETRIC_LOCK_ENABLED_KEY,
+      enabled ? 'true' : 'false',
+    );
+  }, []);
+
+  const setPinLockEnabled = useCallback((enabled: boolean) => {
+    setPinLockEnabledState(enabled);
+    void AsyncStorage.setItem(PIN_LOCK_ENABLED_KEY, enabled ? 'true' : 'false');
+  }, []);
+
+  const lockApp = useCallback(() => {
+    setAppLocked(true);
+  }, []);
+
+  const unlockApp = useCallback(() => {
+    setAppLocked(false);
+  }, []);
+
   const resolvedTheme: ResolvedThemeName =
     theme === 'system' ? (systemScheme === 'light' ? 'light' : 'dark') : theme;
   const isDark = isDarkTheme(resolvedTheme);
@@ -302,6 +378,7 @@ export function AppPreferencesProvider({
 
   const permissionPrefsValue = useMemo<PermissionPrefsContextValue>(
     () => ({
+      prefsHydrated,
       smsEnabled,
       notificationsEnabled,
       cameraEnabled,
@@ -309,6 +386,10 @@ export function AppPreferencesProvider({
       canViewTransactions,
       canEditTransactions,
       canDeleteTransactions,
+      appLockEnabled,
+      biometricLockEnabled,
+      pinLockEnabled,
+      appLocked,
       setSmsEnabled,
       setNotificationsEnabled,
       setCameraEnabled,
@@ -316,8 +397,14 @@ export function AppPreferencesProvider({
       setCanViewTransactions,
       setCanEditTransactions,
       setCanDeleteTransactions,
+      setAppLockEnabled,
+      setBiometricLockEnabled,
+      setPinLockEnabled,
+      lockApp,
+      unlockApp,
     }),
     [
+      prefsHydrated,
       smsEnabled,
       notificationsEnabled,
       cameraEnabled,
@@ -325,6 +412,10 @@ export function AppPreferencesProvider({
       canViewTransactions,
       canEditTransactions,
       canDeleteTransactions,
+      appLockEnabled,
+      biometricLockEnabled,
+      pinLockEnabled,
+      appLocked,
       setSmsEnabled,
       setNotificationsEnabled,
       setCameraEnabled,
@@ -332,6 +423,11 @@ export function AppPreferencesProvider({
       setCanViewTransactions,
       setCanEditTransactions,
       setCanDeleteTransactions,
+      setAppLockEnabled,
+      setBiometricLockEnabled,
+      setPinLockEnabled,
+      lockApp,
+      unlockApp,
     ],
   );
 

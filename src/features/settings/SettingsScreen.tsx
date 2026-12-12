@@ -48,6 +48,13 @@ import {
   selectBackupFolder,
 } from '../../services/backupService';
 import {
+  authenticateWithBiometrics,
+  BiometricInfo,
+  clearPin,
+  getBiometricInfo,
+  savePin,
+} from '../../services/appLockService';
+import {
   scaleFont,
   THEME_OPTIONS,
   ThemeColors,
@@ -76,6 +83,9 @@ export default function SettingsScreen() {
     canViewTransactions,
     canEditTransactions,
     canDeleteTransactions,
+    appLockEnabled,
+    biometricLockEnabled,
+    pinLockEnabled,
     setTheme,
     setLanguage,
     setFontScaleKey,
@@ -86,6 +96,10 @@ export default function SettingsScreen() {
     setCanViewTransactions,
     setCanEditTransactions,
     setCanDeleteTransactions,
+    setAppLockEnabled,
+    setBiometricLockEnabled,
+    setPinLockEnabled,
+    lockApp,
   } = useAppPreferences();
   const { transactions, restoreTransactions, syncSms } = useTransactions();
   const { contentPadding, modalMaxWidth } = useResponsiveLayout();
@@ -93,9 +107,24 @@ export default function SettingsScreen() {
   const [languageModal, setLanguageModal] = useState(false);
   const [themeModal, setThemeModal] = useState(false);
   const [fontModal, setFontModal] = useState(false);
+  const [lockModal, setLockModal] = useState(false);
   const [permissionsModal, setPermissionsModal] = useState(false);
   const [backupModal, setBackupModal] = useState(false);
   const [privacyModal, setPrivacyModal] = useState(false);
+
+  const [bioInfo, setBioInfo] = useState<BiometricInfo>({
+    available: false,
+    enrolled: false,
+    label: 'Biometrics',
+    nativeLinked: false,
+  });
+  const [pinSetupStep, setPinSetupStep] = useState<null | 'enter' | 'confirm'>(
+    null,
+  );
+  const [pinDraft, setPinDraft] = useState('');
+  const [pinEntry, setPinEntry] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [busyLock, setBusyLock] = useState(false);
 
   const [applyingTheme, setApplyingTheme] = useState<ThemeName | null>(null);
   const [applyingLanguage, setApplyingLanguage] = useState<LanguageCode | null>(
@@ -165,11 +194,196 @@ export default function SettingsScreen() {
     setSavedBackups(list);
   }, []);
 
+  const refreshBioStatus = useCallback(async () => {
+    const info = await getBiometricInfo();
+    setBioInfo(info);
+    return info;
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       void refreshPermissions();
-    }, [refreshPermissions]),
+      void refreshBioStatus();
+    }, [refreshBioStatus, refreshPermissions]),
   );
+
+  const openPinSetup = () => {
+    setPinDraft('');
+    setPinEntry('');
+    setPinError('');
+    setPinSetupStep('enter');
+  };
+
+  const handleToggleMasterLock = async (nextValue: boolean) => {
+    if (busyLock) return;
+    if (!nextValue) {
+      if (biometricLockEnabled) {
+        setBusyLock(true);
+        try {
+          const info = await refreshBioStatus();
+          if (info.available && info.enrolled) {
+            const auth = await authenticateWithBiometrics(
+              'Verify to turn off App Lock',
+            );
+            if (!auth.success) {
+              showInfoToast('Cancelled', 'App Lock stays active.');
+              return;
+            }
+          }
+        } finally {
+          setBusyLock(false);
+        }
+      }
+      setAppLockEnabled(false);
+      showInfoToast('App Lock turned off');
+      return;
+    }
+
+    if (pinLockEnabled || biometricLockEnabled) {
+      setAppLockEnabled(true);
+      showSuccessToast('App Lock enabled');
+      return;
+    }
+
+    setBusyLock(true);
+    try {
+      const info = await refreshBioStatus();
+      if (info.available && info.enrolled) {
+        const auth = await authenticateWithBiometrics(
+          `Verify ${info.label} to enable App Lock`,
+        );
+        if (auth.success) {
+          setBiometricLockEnabled(true);
+          setAppLockEnabled(true);
+          showSuccessToast(`${info.label} lock enabled`);
+          return;
+        }
+      }
+    } finally {
+      setBusyLock(false);
+    }
+
+    openPinSetup();
+  };
+
+  const handleToggleBiometricLock = async (nextValue: boolean) => {
+    if (busyLock) return;
+    if (!nextValue) {
+      setBiometricLockEnabled(false);
+      if (!pinLockEnabled) {
+        setAppLockEnabled(false);
+      }
+      showInfoToast(`${bioInfo.label} unlock turned off`);
+      return;
+    }
+
+    setBusyLock(true);
+    try {
+      const info = await refreshBioStatus();
+      if (!info.nativeLinked) {
+        showInfoToast(
+          'Rebuild needed',
+          'Rebuild the Android/iOS app to activate native biometrics, or set a 4-digit PIN below.',
+        );
+        return;
+      }
+      if (!info.available) {
+        showInfoToast(
+          'Biometrics unavailable',
+          'This device does not have biometric hardware. Use 4-digit PIN instead.',
+        );
+        return;
+      }
+      if (!info.enrolled) {
+        showInfoToast(
+          'No biometrics enrolled',
+          'Add Fingerprint or Face ID in Phone Settings first, or set a 4-digit PIN below.',
+        );
+        return;
+      }
+      const auth = await authenticateWithBiometrics(
+        `Verify ${info.label} to enable App Lock`,
+      );
+      if (auth.success) {
+        setBiometricLockEnabled(true);
+        setAppLockEnabled(true);
+        showSuccessToast(`${info.label} lock enabled`);
+      } else {
+        showInfoToast('Verification cancelled');
+      }
+    } finally {
+      setBusyLock(false);
+    }
+  };
+
+  const handleTogglePinLock = async (nextValue: boolean) => {
+    if (busyLock) return;
+    if (nextValue) {
+      openPinSetup();
+      return;
+    }
+    setBusyLock(true);
+    try {
+      await clearPin();
+      setPinLockEnabled(false);
+      if (!biometricLockEnabled) {
+        setAppLockEnabled(false);
+      }
+      showInfoToast('PIN lock removed');
+    } finally {
+      setBusyLock(false);
+    }
+  };
+
+  const handleSetupPinDigit = async (digit: string) => {
+    if (pinEntry.length >= 4 || busyLock) return;
+    const next = `${pinEntry}${digit}`;
+    setPinEntry(next);
+    if (pinError) setPinError('');
+
+    if (next.length < 4) return;
+
+    if (pinSetupStep === 'enter') {
+      setPinDraft(next);
+      setPinEntry('');
+      setPinSetupStep('confirm');
+      return;
+    }
+
+    if (next !== pinDraft) {
+      setPinError('PINs did not match. Enter again.');
+      setPinEntry('');
+      return;
+    }
+
+    setBusyLock(true);
+    try {
+      await savePin(next);
+      setPinLockEnabled(true);
+      setAppLockEnabled(true);
+      setPinSetupStep(null);
+      setPinDraft('');
+      setPinEntry('');
+      setPinError('');
+      showSuccessToast('4-digit PIN saved', 'App Lock is now active.');
+    } catch (error) {
+      showErrorToast(
+        'Could not save PIN',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    } finally {
+      setBusyLock(false);
+    }
+  };
+
+  const lockActive = appLockEnabled && (pinLockEnabled || biometricLockEnabled);
+  const lockStatusLabel = !lockActive
+    ? translate('off', language)
+    : biometricLockEnabled && pinLockEnabled
+      ? `${bioInfo.label} + PIN enabled`
+      : biometricLockEnabled
+        ? `${bioInfo.label} enabled`
+        : 'PIN enabled';
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', nextState => {
@@ -510,7 +724,7 @@ export default function SettingsScreen() {
 
   const currentFontOption =
     FONT_SCALE_OPTIONS.find(item => item.key === fontScaleKey) ||
-    FONT_SCALE_OPTIONS[1];
+    FONT_SCALE_OPTIONS[2];
 
   const txPermissionItems: {
     key: 'view' | 'edit' | 'delete';
@@ -756,6 +970,51 @@ export default function SettingsScreen() {
               ]}
             >
               {selectedLanguage.native} · {selectedLanguage.english}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={themeColors.muted} />
+        </Pressable>
+
+        <Pressable
+          style={[
+            styles.preferenceRow,
+            {
+              backgroundColor: themeColors.surface,
+              borderColor: themeColors.border,
+            },
+          ]}
+          onPress={() => {
+            void refreshBioStatus();
+            setPinSetupStep(null);
+            setLockModal(true);
+          }}
+        >
+          <View
+            style={[styles.icon, { backgroundColor: themeColors.accentSoft }]}
+          >
+            <Ionicons
+              name="lock-closed-outline"
+              size={20}
+              color={themeColors.accent}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text
+              style={[
+                styles.name,
+                { color: themeColors.text, fontSize: scaleFont(14, fontScale) },
+              ]}
+            >
+              {translate('appLock', language)}
+            </Text>
+            <Text
+              style={[
+                styles.subtitle,
+                { color: themeColors.muted, fontSize: scaleFont(11, fontScale) },
+              ]}
+              numberOfLines={1}
+            >
+              {lockStatusLabel} · Fingerprint, Face ID, PIN
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={themeColors.muted} />
@@ -1085,6 +1344,436 @@ export default function SettingsScreen() {
               onPress={() => handleSelectLanguage(item.code)}
             />
           ))}
+        </OverlaySheet>
+      )}
+
+      {/* App Lock Overlay (Biometric + 4-Digit PIN) */}
+      {lockModal && (
+        <OverlaySheet
+          visible
+          title={
+            pinSetupStep === 'enter'
+              ? translate('enterPin', language)
+              : pinSetupStep === 'confirm'
+                ? translate('confirmPin', language)
+                : translate('appLock', language)
+          }
+          onClose={() => {
+            setPinSetupStep(null);
+            setPinDraft('');
+            setPinEntry('');
+            setPinError('');
+            setLockModal(false);
+          }}
+          themeColors={themeColors}
+          maxWidth={modalMaxWidth}
+        >
+          {pinSetupStep !== null ? (
+            <View style={styles.pinSetupWrap}>
+              <Text style={[styles.modalDesc, { color: themeColors.muted, textAlign: 'center' }]}>
+                {pinSetupStep === 'enter'
+                  ? 'Choose a 4-digit PIN to lock your Daily Hisaab ledger.'
+                  : 'Re-enter the same 4-digit PIN to confirm.'}
+              </Text>
+              <View style={styles.pinDotsRow}>
+                {[0, 1, 2, 3].map(idx => {
+                  const filled = idx < pinEntry.length;
+                  return (
+                    <View
+                      key={idx}
+                      style={[
+                        styles.pinSetupDot,
+                        {
+                          borderColor: pinError
+                            ? themeColors.danger
+                            : filled
+                              ? themeColors.accent
+                              : themeColors.border,
+                          backgroundColor: filled
+                            ? themeColors.accent
+                            : themeColors.surfaceElevated,
+                        },
+                      ]}
+                    />
+                  );
+                })}
+              </View>
+              <Text style={[styles.pinErrorText, { color: themeColors.danger }]}>
+                {pinError || ' '}
+              </Text>
+              <View style={styles.setupKeypad}>
+                {[
+                  ['1', '2', '3'],
+                  ['4', '5', '6'],
+                  ['7', '8', '9'],
+                ].map((row, rowIdx) => (
+                  <View key={rowIdx} style={styles.setupKeypadRow}>
+                    {row.map(digit => (
+                      <Pressable
+                        key={digit}
+                        style={[
+                          styles.setupKeyBtn,
+                          {
+                            backgroundColor: themeColors.surfaceElevated,
+                            borderColor: themeColors.border,
+                          },
+                        ]}
+                        onPress={() => void handleSetupPinDigit(digit)}
+                        disabled={busyLock}
+                      >
+                        <Text
+                          style={[
+                            styles.setupKeyText,
+                            { color: themeColors.text },
+                          ]}
+                        >
+                          {digit}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ))}
+                <View style={styles.setupKeypadRow}>
+                  <Pressable
+                    style={[
+                      styles.setupKeyBtn,
+                      {
+                        backgroundColor: themeColors.surfaceElevated,
+                        borderColor: themeColors.border,
+                      },
+                    ]}
+                    onPress={() => {
+                      setPinSetupStep(null);
+                      setPinDraft('');
+                      setPinEntry('');
+                      setPinError('');
+                    }}
+                  >
+                    <Text
+                      style={[styles.setupCancelText, { color: themeColors.muted }]}
+                    >
+                      {translate('cancel', language)}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[
+                      styles.setupKeyBtn,
+                      {
+                        backgroundColor: themeColors.surfaceElevated,
+                        borderColor: themeColors.border,
+                      },
+                    ]}
+                    onPress={() => void handleSetupPinDigit('0')}
+                    disabled={busyLock}
+                  >
+                    <Text
+                      style={[styles.setupKeyText, { color: themeColors.text }]}
+                    >
+                      0
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[
+                      styles.setupKeyBtn,
+                      {
+                        backgroundColor: themeColors.surfaceElevated,
+                        borderColor: themeColors.border,
+                      },
+                    ]}
+                    onPress={() => {
+                      setPinEntry(prev => prev.slice(0, -1));
+                      if (pinError) setPinError('');
+                    }}
+                  >
+                    <Ionicons
+                      name="backspace-outline"
+                      size={22}
+                      color={themeColors.muted}
+                    />
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          ) : (
+            <>
+              <Text style={[styles.modalDesc, { color: themeColors.muted }]}>
+                Protect your offline financial ledger with Fingerprint, Face ID, or a 4-digit PIN stored securely on this device.
+              </Text>
+
+              {/* Master App Lock Toggle */}
+              <View
+                style={[
+                  styles.permCard,
+                  {
+                    backgroundColor: themeColors.surfaceElevated,
+                    borderColor: lockActive
+                      ? `${themeColors.accent}66`
+                      : themeColors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.permIcon,
+                    { backgroundColor: themeColors.accentSoft },
+                  ]}
+                >
+                  <Ionicons
+                    name="shield-checkmark-outline"
+                    size={20}
+                    color={themeColors.accent}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.permTitleRow}>
+                    <Text style={[styles.permTitle, { color: themeColors.text }]}>
+                      {translate('appLock', language)}
+                    </Text>
+                    <View
+                      style={[
+                        styles.permBadge,
+                        {
+                          backgroundColor: lockActive
+                            ? themeColors.incomeSoft
+                            : themeColors.inputBg,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.permBadgeText,
+                          {
+                            color: lockActive
+                              ? themeColors.income
+                              : themeColors.muted,
+                          },
+                        ]}
+                      >
+                        {lockActive
+                          ? translate('enabled', language)
+                          : translate('off', language)}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.permDesc, { color: themeColors.muted }]}>
+                    Requires unlock on app launch or after 15s in background.
+                  </Text>
+                </View>
+                <View style={styles.permSwitchSlot}>
+                  {busyLock ? (
+                    <ActivityIndicator size="small" color={themeColors.accent} />
+                  ) : (
+                    <Switch
+                      value={lockActive}
+                      onValueChange={val => void handleToggleMasterLock(val)}
+                      trackColor={{
+                        false: themeColors.border,
+                        true: themeColors.accentSoft,
+                      }}
+                      thumbColor={lockActive ? themeColors.accent : themeColors.muted}
+                    />
+                  )}
+                </View>
+              </View>
+
+              {/* Biometric Unlock Card */}
+              <View
+                style={[
+                  styles.permCard,
+                  {
+                    backgroundColor: themeColors.surfaceElevated,
+                    borderColor: themeColors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.permIcon,
+                    { backgroundColor: themeColors.accentSoft },
+                  ]}
+                >
+                  <Ionicons
+                    name="finger-print-outline"
+                    size={20}
+                    color={themeColors.accent}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.permTitleRow}>
+                    <Text style={[styles.permTitle, { color: themeColors.text }]}>
+                      {translate('biometricLock', language)}
+                    </Text>
+                    <View
+                      style={[
+                        styles.permBadge,
+                        {
+                          backgroundColor: biometricLockEnabled
+                            ? themeColors.incomeSoft
+                            : themeColors.inputBg,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.permBadgeText,
+                          {
+                            color: biometricLockEnabled
+                              ? themeColors.income
+                              : themeColors.muted,
+                          },
+                        ]}
+                      >
+                        {biometricLockEnabled
+                          ? bioInfo.label
+                          : !bioInfo.nativeLinked
+                            ? 'Rebuild needed'
+                            : !bioInfo.available
+                              ? 'Unavailable'
+                              : !bioInfo.enrolled
+                                ? 'Not enrolled'
+                                : 'Ready'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.permDesc, { color: themeColors.muted }]}>
+                    Use {bioInfo.label} to unlock Daily Hisaab instantly.
+                  </Text>
+                </View>
+                <View style={styles.permSwitchSlot}>
+                  <Switch
+                    value={biometricLockEnabled}
+                    disabled={busyLock}
+                    onValueChange={val => void handleToggleBiometricLock(val)}
+                    trackColor={{
+                      false: themeColors.border,
+                      true: themeColors.accentSoft,
+                    }}
+                    thumbColor={
+                      biometricLockEnabled ? themeColors.accent : themeColors.muted
+                    }
+                  />
+                </View>
+              </View>
+
+              {/* 4-Digit PIN Card */}
+              <View
+                style={[
+                  styles.permCard,
+                  {
+                    backgroundColor: themeColors.surfaceElevated,
+                    borderColor: themeColors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.permIcon,
+                    { backgroundColor: themeColors.accentSoft },
+                  ]}
+                >
+                  <Ionicons
+                    name="keypad-outline"
+                    size={20}
+                    color={themeColors.accent}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.permTitleRow}>
+                    <Text style={[styles.permTitle, { color: themeColors.text }]}>
+                      {translate('pinLock', language)}
+                    </Text>
+                    <View
+                      style={[
+                        styles.permBadge,
+                        {
+                          backgroundColor: pinLockEnabled
+                            ? themeColors.incomeSoft
+                            : themeColors.inputBg,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.permBadgeText,
+                          {
+                            color: pinLockEnabled
+                              ? themeColors.income
+                              : themeColors.muted,
+                          },
+                        ]}
+                      >
+                        {pinLockEnabled
+                          ? translate('allowed', language)
+                          : translate('off', language)}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.permDesc, { color: themeColors.muted }]}>
+                    Offline 4-digit PIN encrypted on your device.
+                  </Text>
+                  {pinLockEnabled && (
+                    <Pressable
+                      style={styles.osRevokeLinkWrap}
+                      onPress={openPinSetup}
+                    >
+                      <Text
+                        style={[
+                          styles.osRevokeLink,
+                          { color: themeColors.accent },
+                        ]}
+                      >
+                        {translate('changePin', language)} →
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+                <View style={styles.permSwitchSlot}>
+                  <Switch
+                    value={pinLockEnabled}
+                    disabled={busyLock}
+                    onValueChange={val => void handleTogglePinLock(val)}
+                    trackColor={{
+                      false: themeColors.border,
+                      true: themeColors.accentSoft,
+                    }}
+                    thumbColor={
+                      pinLockEnabled ? themeColors.accent : themeColors.muted
+                    }
+                  />
+                </View>
+              </View>
+
+              {lockActive && (
+                <Pressable
+                  style={[
+                    styles.systemSettingsBtn,
+                    {
+                      backgroundColor: themeColors.accentSoft,
+                      borderColor: `${themeColors.accent}44`,
+                    },
+                  ]}
+                  onPress={() => {
+                    setLockModal(false);
+                    lockApp();
+                  }}
+                >
+                  <Ionicons
+                    name="lock-closed"
+                    size={18}
+                    color={themeColors.accent}
+                  />
+                  <Text
+                    style={[
+                      styles.systemSettingsText,
+                      { color: themeColors.accent },
+                    ]}
+                  >
+                    {translate('lockNow', language)}
+                  </Text>
+                </Pressable>
+              )}
+            </>
+          )}
         </OverlaySheet>
       )}
 
@@ -1941,5 +2630,52 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.6,
     marginBottom: 8,
+  },
+  pinSetupWrap: {
+    alignItems: 'center',
+    paddingVertical: 6,
+  },
+  pinDotsRow: {
+    flexDirection: 'row',
+    gap: 16,
+    marginTop: 10,
+  },
+  pinSetupDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 2,
+  },
+  pinErrorText: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 10,
+    minHeight: 18,
+  },
+  setupKeypad: {
+    width: '100%',
+    maxWidth: 300,
+    gap: 10,
+    marginTop: 8,
+  },
+  setupKeypadRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  setupKeyBtn: {
+    flex: 1,
+    height: 54,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  setupKeyText: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  setupCancelText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

@@ -7,11 +7,13 @@ import { enableFreeze } from 'react-native-screens';
 import { TransactionProvider } from '../providers/TransactionProvider';
 import {
   AppPreferencesProvider,
+  usePermissionPreferences,
   useThemeAndLanguage,
 } from '../providers/AppPreferencesProvider';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ConsentSheet from '../components/common/ConsentSheet';
+import AppLockGate from '../components/common/AppLockGate';
 import AppToastHost from '../components/common/AppToastHost';
 import { getAppPermissionStatus } from '../services/permissionsService';
 
@@ -33,6 +35,7 @@ export default function RootLayout() {
 }
 
 function RootContent() {
+  const { prefsHydrated } = usePermissionPreferences();
   const segments = useSegments();
   const router = useRouter();
   const [onboardingReady, setOnboardingReady] = useState(false);
@@ -78,7 +81,7 @@ function RootContent() {
     };
   }, [segments, router]);
 
-  if (!onboardingReady) return null;
+  if (!onboardingReady || !prefsHydrated) return null;
   return (
     <TransactionProvider>
       <ThemeStatusBar />
@@ -86,6 +89,7 @@ function RootContent() {
       {showConsent && (
         <ConsentSheet visible onComplete={() => setShowConsent(false)} />
       )}
+      <AppLockGate />
       <AppToastHost />
     </TransactionProvider>
   );

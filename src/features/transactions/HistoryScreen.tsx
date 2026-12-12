@@ -1204,7 +1204,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   clearAllText: { fontSize: 12, fontWeight: '700' },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: 16, paddingBottom: 108 },
   dateHeader: {
     height: HEADER_HEIGHT,
     flexDirection: 'row',
@@ -1228,7 +1228,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    bottom: 14,
+    bottom: 24,
   },
   bottomCta: {
     height: 50,

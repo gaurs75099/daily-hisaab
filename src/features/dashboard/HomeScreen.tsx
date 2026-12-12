@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -7,35 +13,39 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import TransactionModal from '../../components/forms/TransactionModal';
-import TransactionRow from '../../components/common/TransactionRow';
-import TransactionDetailModal from '../../components/common/TransactionDetailModal';
-import DonutChart from '../../components/charts/DonutChart';
-import SafeAreaScreen from '../../components/SafeAreaScreen';
-import TabSkeleton from '../../components/common/TabSkeleton';
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useFocusEffect } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import TransactionModal from "../../components/forms/TransactionModal";
+import TransactionRow from "../../components/common/TransactionRow";
+import TransactionDetailModal from "../../components/common/TransactionDetailModal";
+import DonutChart from "../../components/charts/DonutChart";
+import SafeAreaScreen from "../../components/SafeAreaScreen";
+import TabSkeleton from "../../components/common/TabSkeleton";
 import {
   FocusedThemeProps,
   withFocusedTheme,
-} from '../../components/common/FocusedTabGate';
-import { useTransactions } from '../../providers/TransactionProvider';
-import { usePermissionPreferences } from '../../providers/AppPreferencesProvider';
-import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
-import { scaleFont } from '../../theme/colors';
-import { formatMoney } from '../../utils/format';
-import { getCurrentMonthSummary } from '../../utils/analytics';
-import { translate, translateCategory } from '../../utils/translations';
-import { Transaction } from '../../types/transaction';
-import { sendLocalNotification } from '../../services/notificationService';
+} from "../../components/common/FocusedTabGate";
+import { useTransactions } from "../../providers/TransactionProvider";
+import { usePermissionPreferences } from "../../providers/AppPreferencesProvider";
+import { useResponsiveLayout } from "../../hooks/useResponsiveLayout";
+import { scaleFont } from "../../theme/colors";
+import { formatMoney } from "../../utils/format";
+import { getCurrentMonthSummary } from "../../utils/analytics";
+import { translate, translateCategory } from "../../utils/translations";
+import { Transaction } from "../../types/transaction";
+import { sendLocalNotification } from "../../services/notificationService";
 import {
   hasSmsPermission,
   smsScanningAvailable,
   SmsPermissionDeniedError,
-} from '../../services/smsTransactionService';
-import { showErrorToast, showInfoToast, showSuccessToast } from '../../utils/toast';
+} from "../../services/smsTransactionService";
+import {
+  showErrorToast,
+  showInfoToast,
+  showSuccessToast,
+} from "../../utils/toast";
 
 const HomeScreenInner = React.memo(function HomeScreenInner({
   themeColors,
@@ -57,7 +67,9 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [viewing, setViewing] = useState<Transaction | null>(null);
   const [limit, setLimit] = useState(0);
-  const [limitInput, setLimitInput] = useState('');
+  const [limitInput, setLimitInput] = useState("");
+  const [editingLimit, setEditingLimit] = useState(false);
+  const limitInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const lastSmsSyncAt = useRef(0);
 
   const summary = useMemo(
@@ -67,7 +79,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
 
   const donutData = useMemo(
     () =>
-      summary.expenseCategories.map(item => ({
+      summary.expenseCategories.map((item) => ({
         name: item.name,
         value: item.total,
         color: item.color,
@@ -83,7 +95,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
 
       let active = true;
       void hasSmsPermission()
-        .then(granted => {
+        .then((granted) => {
           if (!active || !granted) return;
           return syncSms({ requestPermission: false }).then(() => {
             if (active) {
@@ -102,7 +114,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
   );
 
   useEffect(() => {
-    AsyncStorage.getItem('hisabbook.monthlyLimit').then(value => {
+    AsyncStorage.getItem("hisabbook.monthlyLimit").then((value) => {
       if (value) {
         const parsed = Number(value);
         setLimit(parsed);
@@ -111,18 +123,39 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
     });
   }, []);
 
+  const startEditingLimit = () => {
+    setEditingLimit(true);
+    setTimeout(() => {
+      limitInputRef.current?.focus();
+    }, 60);
+  };
+
+  const cancelEditingLimit = () => {
+    setLimitInput(limit > 0 ? String(limit) : "");
+    setEditingLimit(false);
+  };
+
   const saveLimit = () => {
     const value = Number(limitInput);
     if (!Number.isFinite(value) || value <= 0) {
-      showErrorToast('Invalid limit', 'Please enter a valid positive monthly limit.');
+      showErrorToast(
+        "Invalid limit",
+        "Please enter a valid positive monthly limit.",
+      );
       return;
     }
+    const wasSet = limit > 0;
     setLimit(value);
-    void AsyncStorage.setItem('hisabbook.monthlyLimit', String(value));
-    showSuccessToast('Monthly limit saved', `${formatMoney(value)} set for ${summary.monthName}.`);
+    setLimitInput(String(value));
+    setEditingLimit(false);
+    void AsyncStorage.setItem("hisabbook.monthlyLimit", String(value));
+    showSuccessToast(
+      wasSet ? "Monthly limit updated" : "Monthly limit added",
+      `${formatMoney(value)} set for ${summary.monthName}.`,
+    );
     if (summary.expense >= value) {
       sendLocalNotification(
-        'Monthly expense limit reached',
+        "Monthly expense limit reached",
         `Your ${summary.monthName} expenses reached ${formatMoney(summary.expense)}.`,
       ).catch(() => {});
     }
@@ -131,8 +164,8 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
   const handleSyncSms = async () => {
     if (!(await smsScanningAvailable())) {
       showInfoToast(
-        'Android build needed',
-        'SMS reading works in the Daily Hisaab Android build.',
+        "Android build needed",
+        "SMS reading works in the Daily Hisaab Android build.",
       );
       return;
     }
@@ -145,41 +178,41 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
 
       if (importedCount > 0) {
         showSuccessToast(
-          'SMS sync complete',
+          "SMS sync complete",
           `${importedCount} new transaction(s) synced.`,
         );
       } else if (totalDetected > 0) {
         showInfoToast(
-          'Already up to date',
+          "Already up to date",
           `All ${totalDetected} detected SMS transaction(s) are synced.`,
         );
       } else {
         showInfoToast(
-          'No new transactions',
-          'No bank or UPI transaction SMS found.',
+          "No new transactions",
+          "No bank or UPI transaction SMS found.",
         );
       }
     } catch (error) {
       if (error instanceof SmsPermissionDeniedError) {
         if (error.neverAskAgain) {
           showErrorToast(
-            'SMS permission blocked',
-            'Enable SMS permission in Settings → Permissions.',
+            "SMS permission blocked",
+            "Enable SMS permission in Settings → Permissions.",
           );
         } else {
           showErrorToast(
-            'SMS permission required',
-            'Please allow SMS permission to sync bank transactions.',
+            "SMS permission required",
+            "Please allow SMS permission to sync bank transactions.",
           );
         }
         return;
       }
 
       showErrorToast(
-        'SMS sync failed',
+        "SMS sync failed",
         error instanceof Error
           ? error.message
-          : 'Please check SMS permission and try again.',
+          : "Please check SMS permission and try again.",
       );
     }
   };
@@ -188,7 +221,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
     (item: Transaction) => {
       if (!canViewTransactions) {
         showInfoToast(
-          'View permission disabled',
+          "View permission disabled",
           'Enable "View Transaction Details" in Settings → Permissions.',
         );
         return;
@@ -202,7 +235,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
     (item: Transaction) => {
       if (!canEditTransactions) {
         showInfoToast(
-          'Edit permission disabled',
+          "Edit permission disabled",
           'Enable "Edit Transactions" in Settings → Permissions.',
         );
         return;
@@ -217,7 +250,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
     (item: Transaction) => {
       if (!canDeleteTransactions) {
         showInfoToast(
-          'Delete permission disabled',
+          "Delete permission disabled",
           'Enable "Delete Transactions" in Settings → Permissions.',
         );
         return;
@@ -228,7 +261,9 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
   );
 
   const limitUsagePct =
-    limit > 0 ? Math.min(999, Math.round((summary.expense / limit) * 100)) : null;
+    limit > 0
+      ? Math.min(999, Math.round((summary.expense / limit) * 100))
+      : null;
   const stackOverview = width < 340;
   const balanceFontSize = scaleFont(
     isCompact ? 28 : isTablet ? 38 : 34,
@@ -261,10 +296,14 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
             <Text
               style={[
                 styles.subtitle,
-                { color: themeColors.muted, fontSize: scaleFont(12, fontScale) },
+                {
+                  color: themeColors.muted,
+                  fontSize: scaleFont(12, fontScale),
+                },
               ]}
             >
-              {translate('offlineLedger', language)} · {summary.monthName} {summary.year}
+              {translate("offlineLedger", language)} · {summary.monthName}{" "}
+              {summary.year}
             </Text>
           </View>
           <View style={styles.headerActions}>
@@ -283,7 +322,11 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
               {smsSyncing ? (
                 <ActivityIndicator size="small" color={themeColors.accent} />
               ) : (
-                <Ionicons name="sync-outline" size={19} color={themeColors.accent} />
+                <Ionicons
+                  name="sync-outline"
+                  size={19}
+                  color={themeColors.accent}
+                />
               )}
             </Pressable>
             <Pressable
@@ -294,7 +337,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
                   borderColor: themeColors.border,
                 },
               ]}
-              onPress={() => router.push('/(tabs)/reports')}
+              onPress={() => router.push("/(tabs)/reports")}
               accessibilityLabel="Open Statistics"
             >
               <Ionicons name="stats-chart" size={18} color={themeColors.text} />
@@ -313,7 +356,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
         >
           <View style={styles.cardTopRow}>
             <Text style={[styles.cardLabel, { color: themeColors.muted }]}>
-              {translate('totalBalance', language)}
+              {translate("totalBalance", language)}
             </Text>
             <View
               style={[
@@ -325,7 +368,8 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
               ]}
             >
               <Text style={[styles.monthPillText, { color: themeColors.text }]}>
-                {translate('thisMonth', language)} ({summary.monthName.slice(0, 3)})
+                {translate("thisMonth", language)} (
+                {summary.monthName.slice(0, 3)})
               </Text>
             </View>
           </View>
@@ -345,13 +389,15 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
               <View style={styles.deltaRow}>
                 <Ionicons
                   name={
-                    summary.balanceDeltaPct !== null && summary.balanceDeltaPct < 0
-                      ? 'trending-down'
-                      : 'trending-up'
+                    summary.balanceDeltaPct !== null &&
+                    summary.balanceDeltaPct < 0
+                      ? "trending-down"
+                      : "trending-up"
                   }
                   size={14}
                   color={
-                    summary.balanceDeltaPct !== null && summary.balanceDeltaPct < 0
+                    summary.balanceDeltaPct !== null &&
+                    summary.balanceDeltaPct < 0
                       ? themeColors.expense
                       : themeColors.income
                   }
@@ -369,8 +415,8 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
                   ]}
                 >
                   {summary.balanceDeltaPct !== null
-                    ? `${summary.balanceDeltaPct >= 0 ? '+' : ''}${summary.balanceDeltaPct}% from last month`
-                    : `${summary.count} transaction${summary.count === 1 ? '' : 's'} this month`}
+                    ? `${summary.balanceDeltaPct >= 0 ? "+" : ""}${summary.balanceDeltaPct}% from last month`
+                    : `${summary.count} transaction${summary.count === 1 ? "" : "s"} this month`}
                 </Text>
               </View>
             </View>
@@ -379,7 +425,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
                 styles.heroChartBadge,
                 { backgroundColor: themeColors.accent },
               ]}
-              onPress={() => router.push('/(tabs)/reports')}
+              onPress={() => router.push("/(tabs)/reports")}
               accessibilityLabel="View graphs"
             >
               <Ionicons
@@ -416,15 +462,21 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
                 <Text
                   style={[
                     styles.splitLabel,
-                    { color: themeColors.muted, fontSize: scaleFont(11, fontScale) },
+                    {
+                      color: themeColors.muted,
+                      fontSize: scaleFont(11, fontScale),
+                    },
                   ]}
                 >
-                  {translate('totalIncome', language)}
+                  {translate("totalIncome", language)}
                 </Text>
                 <Text
                   style={[
                     styles.splitValue,
-                    { color: themeColors.income, fontSize: scaleFont(15, fontScale) },
+                    {
+                      color: themeColors.income,
+                      fontSize: scaleFont(15, fontScale),
+                    },
                   ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
@@ -459,15 +511,21 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
                 <Text
                   style={[
                     styles.splitLabel,
-                    { color: themeColors.muted, fontSize: scaleFont(11, fontScale) },
+                    {
+                      color: themeColors.muted,
+                      fontSize: scaleFont(11, fontScale),
+                    },
                   ]}
                 >
-                  {translate('totalExpense', language)}
+                  {translate("totalExpense", language)}
                 </Text>
                 <Text
                   style={[
                     styles.splitValue,
-                    { color: themeColors.expense, fontSize: scaleFont(15, fontScale) },
+                    {
+                      color: themeColors.expense,
+                      fontSize: scaleFont(15, fontScale),
+                    },
                   ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
@@ -495,10 +553,10 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
                 { color: themeColors.text, fontSize: scaleFont(16, fontScale) },
               ]}
             >
-              {translate('expenseOverview', language)}
+              {translate("expenseOverview", language)}
             </Text>
             <Text style={[styles.mutedCaption, { color: themeColors.muted }]}>
-              {translate('thisMonth', language)}
+              {translate("thisMonth", language)}
             </Text>
           </View>
 
@@ -521,11 +579,13 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
 
             <View style={styles.legendList}>
               {summary.expenseCategories.length === 0 ? (
-                <Text style={[styles.emptyOverview, { color: themeColors.muted }]}>
-                  {translate('noTransactionsInMonth', language)}
+                <Text
+                  style={[styles.emptyOverview, { color: themeColors.muted }]}
+                >
+                  {translate("noTransactionsInMonth", language)}
                 </Text>
               ) : (
-                summary.expenseCategories.slice(0, 5).map(cat => (
+                summary.expenseCategories.slice(0, 5).map((cat) => (
                   <View key={cat.name} style={styles.legendRow}>
                     <View
                       style={[styles.legendDot, { backgroundColor: cat.color }]}
@@ -533,7 +593,10 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
                     <Text
                       style={[
                         styles.legendName,
-                        { color: themeColors.text, fontSize: scaleFont(12, fontScale) },
+                        {
+                          color: themeColors.text,
+                          fontSize: scaleFont(12, fontScale),
+                        },
                       ]}
                       numberOfLines={1}
                     >
@@ -542,7 +605,10 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
                     <Text
                       style={[
                         styles.legendAmount,
-                        { color: themeColors.text, fontSize: scaleFont(12, fontScale) },
+                        {
+                          color: themeColors.text,
+                          fontSize: scaleFont(12, fontScale),
+                        },
                       ]}
                     >
                       {formatMoney(cat.total)}
@@ -554,7 +620,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
           </View>
         </View>
 
-        <Pressable
+        {/* <Pressable
           style={[
             styles.smsSyncButton,
             {
@@ -571,7 +637,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
               ? translate('syncingSms', language)
               : translate('syncBankSms', language)}
           </Text>
-        </Pressable>
+        </Pressable> */}
 
         <View
           style={[
@@ -589,7 +655,7 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
                 { color: themeColors.text, fontSize: scaleFont(15, fontScale) },
               ]}
             >
-              {translate('monthlyExpenseLimit', language)}
+              {translate("monthlyExpenseLimit", language)}
             </Text>
             <Text
               style={[
@@ -603,41 +669,110 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
               ]}
             >
               {limitUsagePct !== null
-                ? `${limitUsagePct}% ${translate('used', language)}`
-                : translate('notSet', language)}
+                ? `${limitUsagePct}% ${translate("used", language)}`
+                : translate("notSet", language)}
             </Text>
           </View>
           <Text style={[styles.limitHint, { color: themeColors.muted }]}>
             {limit > 0
-              ? `Limit: ${formatMoney(limit)} · Alerts trigger automatically`
-              : 'Set a monthly budget to get local notifications when reached.'}
+              ? `Limit: ${formatMoney(limit)} · Tap Edit to update`
+              : "Tap Add to set a monthly budget for local alerts."}
           </Text>
           <View style={styles.limitForm}>
             <TextInput
+              ref={limitInputRef}
               value={limitInput}
               onChangeText={setLimitInput}
+              editable={editingLimit}
               keyboardType="numeric"
-              placeholder="Example 25000"
+              placeholder={
+                editingLimit ? "Example 25000" : "No monthly limit set"
+              }
               placeholderTextColor={themeColors.muted}
               style={[
                 styles.limitInput,
                 {
-                  backgroundColor: themeColors.inputBg,
-                  borderColor: themeColors.border,
+                  backgroundColor: editingLimit
+                    ? themeColors.inputBg
+                    : themeColors.surfaceElevated,
+                  borderColor: editingLimit
+                    ? themeColors.accent
+                    : themeColors.border,
                   color: themeColors.text,
+                  opacity: editingLimit ? 1 : 0.78,
                 },
               ]}
             />
-            <Pressable
-              style={[styles.saveLimit, { backgroundColor: themeColors.accent }]}
-              onPress={saveLimit}
-            >
-              <Text
-                style={[styles.saveLimitText, { color: themeColors.accentText }]}
+            {editingLimit ? (
+              <>
+                <Pressable
+                  style={[
+                    styles.saveLimit,
+                    { backgroundColor: themeColors.accent },
+                  ]}
+                  onPress={saveLimit}
+                >
+                  <Text
+                    style={[
+                      styles.saveLimitText,
+                      { color: themeColors.accentText },
+                    ]}
+                  >
+                    {limit > 0
+                      ? translate("update", language)
+                      : translate("save", language)}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[
+                    styles.cancelLimitBtn,
+                    {
+                      backgroundColor: themeColors.surfaceElevated,
+                      borderColor: themeColors.border,
+                    },
+                  ]}
+                  onPress={cancelEditingLimit}
+                  accessibilityLabel={translate("cancel", language)}
+                >
+                  <Ionicons name="close" size={18} color={themeColors.muted} />
+                </Pressable>
+              </>
+            ) : (
+              <Pressable
+                style={[
+                  styles.saveLimit,
+                  {
+                    backgroundColor:
+                      limit > 0 ? themeColors.accentSoft : themeColors.accent,
+                    borderColor:
+                      limit > 0 ? `${themeColors.accent}44` : "transparent",
+                    borderWidth: limit > 0 ? 1 : 0,
+                  },
+                ]}
+                onPress={startEditingLimit}
               >
-                {translate('save', language)}
-              </Text>
-            </Pressable>
+                <Ionicons
+                  name={limit > 0 ? "create-outline" : "add"}
+                  size={16}
+                  color={
+                    limit > 0 ? themeColors.accent : themeColors.accentText
+                  }
+                />
+                <Text
+                  style={[
+                    styles.saveLimitText,
+                    {
+                      color:
+                        limit > 0 ? themeColors.accent : themeColors.accentText,
+                    },
+                  ]}
+                >
+                  {limit > 0
+                    ? translate("edit", language)
+                    : translate("add", language)}
+                </Text>
+              </Pressable>
+            )}
           </View>
         </View>
 
@@ -648,11 +783,11 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
               { color: themeColors.text, fontSize: scaleFont(16, fontScale) },
             ]}
           >
-            {translate('recentTransactions', language)}
+            {translate("recentTransactions", language)}
           </Text>
-          <Pressable onPress={() => router.push('/(tabs)/history')}>
+          <Pressable onPress={() => router.push("/(tabs)/history")}>
             <Text style={[styles.seeAll, { color: themeColors.accent }]}>
-              {translate('viewAll', language)}
+              {translate("viewAll", language)}
             </Text>
           </Pressable>
         </View>
@@ -668,10 +803,10 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
             ]}
           >
             <Text style={[styles.emptyTitle, { color: themeColors.text }]}>
-              {translate('noTransactionsInMonth', language)}
+              {translate("noTransactionsInMonth", language)}
             </Text>
             <Text style={[styles.emptyText, { color: themeColors.muted }]}>
-              Tap “{translate('syncBankSms', language)}” or press + to add one.
+              Tap “{translate("syncBankSms", language)}” or press + to add one.
             </Text>
             {transactions.length > 0 && (
               <Pressable
@@ -679,16 +814,18 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
                   styles.olderLinkBtn,
                   { backgroundColor: themeColors.accentSoft },
                 ]}
-                onPress={() => router.push('/(tabs)/history')}
+                onPress={() => router.push("/(tabs)/history")}
               >
-                <Text style={[styles.olderLinkText, { color: themeColors.accent }]}>
-                  {translate('viewAll', language)} ({transactions.length})
+                <Text
+                  style={[styles.olderLinkText, { color: themeColors.accent }]}
+                >
+                  {translate("viewAll", language)} ({transactions.length})
                 </Text>
               </Pressable>
             )}
           </View>
         ) : (
-          summary.recentTransactions.map(item => (
+          summary.recentTransactions.map((item) => (
             <TransactionRow
               key={item.id}
               item={item}
@@ -726,15 +863,15 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
 
       {modalOpen && (
         <TransactionModal
-          key={editing?.id || 'new'}
+          key={editing?.id || "new"}
           visible
           editing={editing}
           onClose={() => setModalOpen(false)}
-          onSave={item => {
+          onSave={(item) => {
             upsert(item);
             setModalOpen(false);
             showSuccessToast(
-              editing ? 'Transaction updated' : 'Transaction added',
+              editing ? "Transaction updated" : "Transaction added",
             );
           }}
         />
@@ -743,29 +880,29 @@ const HomeScreenInner = React.memo(function HomeScreenInner({
   );
 });
 
-export default withFocusedTheme(HomeScreenInner, 'home');
+export default withFocusedTheme(HomeScreenInner, "home");
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 104 },
+  content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 112 },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 14,
   },
   brandTitle: {
     fontSize: 28,
-    fontWeight: '900',
+    fontWeight: "900",
     letterSpacing: -0.6,
   },
   subtitle: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: "600",
     marginTop: 2,
   },
   headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
   },
   iconBtn: {
@@ -773,8 +910,8 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   balanceCard: {
     borderRadius: 22,
@@ -782,13 +919,13 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   cardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
   cardLabel: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   monthPill: {
     borderRadius: 12,
@@ -798,39 +935,39 @@ const styles = StyleSheet.create({
   },
   monthPillText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   balanceHeroRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     marginTop: 10,
   },
   balanceAmount: {
     fontSize: 34,
-    fontWeight: '900',
+    fontWeight: "900",
     letterSpacing: -0.8,
   },
   deltaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 5,
     marginTop: 4,
   },
   deltaText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   heroChartBadge: {
     width: 46,
     height: 46,
     borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     marginLeft: 12,
   },
   splitTiles: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 10,
     marginTop: 16,
   },
@@ -839,24 +976,24 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     padding: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 10,
   },
   splitIcon: {
     width: 34,
     height: 34,
     borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   splitLabel: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   splitValue: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: "800",
     marginTop: 2,
   },
   overviewCard: {
@@ -867,29 +1004,29 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   mutedCaption: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   overviewBody: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 16,
     marginTop: 14,
   },
   overviewBodyStacked: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
+    flexDirection: "column",
+    alignItems: "stretch",
   },
   legendList: {
     flex: 1,
     gap: 9,
   },
   legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 7,
   },
   legendDot: {
@@ -900,11 +1037,11 @@ const styles = StyleSheet.create({
   legendName: {
     flex: 1,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   legendAmount: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   emptyOverview: {
     fontSize: 13,
@@ -914,15 +1051,15 @@ const styles = StyleSheet.create({
     height: 46,
     borderRadius: 14,
     borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 8,
     marginTop: 14,
   },
   smsSyncText: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   limitCard: {
     borderRadius: 18,
@@ -932,11 +1069,11 @@ const styles = StyleSheet.create({
   },
   limitTitle: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   limitBadge: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   limitHint: {
     fontSize: 12,
@@ -944,7 +1081,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   limitForm: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 8,
     marginTop: 12,
   },
@@ -955,29 +1092,40 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 12,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   saveLimit: {
-    width: 92,
+    minWidth: 88,
     height: 46,
     borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    gap: 5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelLimitBtn: {
+    width: 44,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   saveLimitText: {
     fontSize: 14,
-    fontWeight: '900',
+    fontWeight: "900",
   },
   sectionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginTop: 18,
     marginBottom: 10,
   },
   seeAll: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   emptyCard: {
     borderRadius: 18,
@@ -986,7 +1134,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   emptyText: {
     fontSize: 13,
@@ -998,21 +1146,21 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 12,
-    alignItems: 'center',
+    alignItems: "center",
   },
   olderLinkText: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   fab: {
-    position: 'absolute',
+    position: "absolute",
     right: 20,
-    bottom: 20,
+    bottom: 28,
     width: 56,
     height: 56,
     borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     elevation: 8,
   },
 });
