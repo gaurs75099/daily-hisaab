@@ -18,6 +18,12 @@ type RawSmsMessage = {
   date?: number | string;
 };
 
+const SMS_PAGE_SIZE = 500;
+const SMS_HISTORY_DAYS = 730;
+const SMS_MAX_PAGES = 40;
+const PAGE_TIMEOUT_MS = 20_000;
+const MS_PER_DAY = 86_400_000;
+
 export class SmsPermissionDeniedError extends Error {
   readonly neverAskAgain: boolean;
 
@@ -48,11 +54,12 @@ export async function hasSmsPermission(): Promise<boolean> {
 
 async function resolveSmsNativeModule(): Promise<SmsAndroidApi | null> {
   try {
-    const mod = await import('react-native-get-sms-android');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('react-native-get-sms-android') as
+      | { default?: SmsAndroidApi }
+      | SmsAndroidApi;
     const candidate =
-      (mod as unknown as { default?: SmsAndroidApi })?.default ??
-      (mod as unknown as SmsAndroidApi) ??
-      (NativeModules.Sms as SmsAndroidApi | undefined);
+      (mod as { default?: SmsAndroidApi })?.default ?? (mod as SmsAndroidApi);
     if (candidate && typeof candidate.list === 'function') {
       return candidate;
     }
@@ -67,8 +74,58 @@ async function resolveSmsNativeModule(): Promise<SmsAndroidApi | null> {
   return null;
 }
 
+function listSmsPage(
+  smsApi: SmsAndroidApi,
+  params: { minDate: number; maxDate?: number; maxCount: number },
+): Promise<RawSmsMessage[]> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timeoutId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Reading SMS inbox timed out. Please try again.'));
+    }, PAGE_TIMEOUT_MS);
+
+    const filter = JSON.stringify({
+      box: 'inbox',
+      sortOrder: 'date DESC',
+      maxCount: params.maxCount,
+      minDate: params.minDate,
+      ...(params.maxDate !== undefined ? { maxDate: params.maxDate } : {}),
+    });
+
+    try {
+      smsApi.list(
+        filter,
+        error => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeoutId);
+          reject(new Error(error || 'Could not read SMS inbox'));
+        },
+        (_count, smsList) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeoutId);
+          try {
+            const messages = JSON.parse(smsList || '[]') as RawSmsMessage[];
+            resolve(Array.isArray(messages) ? messages : []);
+          } catch (error) {
+            reject(error);
+          }
+        },
+      );
+    } catch (error) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      reject(error);
+    }
+  });
+}
+
 export async function scanSmsForTransactions(
-  options: { requestPermission?: boolean; maxCount?: number } = {},
+  options: { requestPermission?: boolean; minDate?: number } = {},
 ): Promise<SmsTransactionSuggestion[]> {
   if (Platform.OS !== 'android') {
     if (options.requestPermission !== false) {
@@ -114,67 +171,68 @@ export async function scanSmsForTransactions(
     );
   }
 
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const timeoutId = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(new Error('Reading SMS inbox timed out. Please try again.'));
-    }, 20_000);
+  const floor = options.minDate ?? Date.now() - SMS_HISTORY_DAYS * MS_PER_DAY;
+  let cursor: number | undefined;
+  const seen = new Set<string>();
+  const allMessages: RawSmsMessage[] = [];
 
-    const filter = JSON.stringify({
-      box: 'inbox',
-      sortOrder: 'date DESC',
-      maxCount: options.maxCount ?? 500,
+  for (let page = 0; page < SMS_MAX_PAGES; page += 1) {
+    const batch = await listSmsPage(smsApi, {
+      minDate: floor,
+      maxDate: cursor,
+      maxCount: SMS_PAGE_SIZE,
     });
 
-    try {
-      smsApi.list(
-        filter,
-        error => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timeoutId);
-          reject(new Error(error || 'Could not read SMS inbox'));
-        },
-        (_count, smsList) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timeoutId);
-          try {
-            const messages = JSON.parse(smsList || '[]') as RawSmsMessage[];
-            const suggestions = messages
-              .map(message => {
-                const numericDate = Number(message.date);
-                const timestamp =
-                  Number.isFinite(numericDate) && numericDate > 0
-                    ? numericDate
-                    : Date.now();
-                const smsId = String(
-                  message._id ?? `${timestamp}-${message.address ?? 'bank'}`,
-                );
-                return parseSmsTransaction(
-                  smsId,
-                  message.address || 'Bank',
-                  message.body || '',
-                  timestamp,
-                );
-              })
-              .filter(
-                (item): item is SmsTransactionSuggestion => item !== null,
-              )
-              .sort((a, b) => b.timestamp - a.timestamp);
-            resolve(suggestions);
-          } catch (error) {
-            reject(error);
-          }
-        },
+    for (const message of batch) {
+      const msgKey = String(
+        message._id ?? `${message.date ?? '0'}-${message.address ?? 'bank'}`,
       );
-    } catch (error) {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeoutId);
-      reject(error);
+      if (!seen.has(msgKey)) {
+        seen.add(msgKey);
+        allMessages.push(message);
+      }
     }
-  });
+
+    if (batch.length < SMS_PAGE_SIZE) {
+      break;
+    }
+
+    const numericDates = batch
+      .map(message => Number(message.date))
+      .filter(value => Number.isFinite(value) && value > 0);
+    const oldest =
+      numericDates.length > 0 ? Math.min(...numericDates) : Number.NaN;
+
+    if (
+      !Number.isFinite(oldest) ||
+      oldest <= floor ||
+      (cursor !== undefined && oldest >= cursor)
+    ) {
+      break;
+    }
+
+    cursor = oldest - 1;
+    // Yield briefly between pages so the JS thread stays responsive.
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+
+  return allMessages
+    .map(message => {
+      const numericDate = Number(message.date);
+      const timestamp =
+        Number.isFinite(numericDate) && numericDate > 0
+          ? numericDate
+          : Date.now();
+      const smsId = String(
+        message._id ?? `${timestamp}-${message.address ?? 'bank'}`,
+      );
+      return parseSmsTransaction(
+        smsId,
+        message.address || 'Bank',
+        message.body || '',
+        timestamp,
+      );
+    })
+    .filter((item): item is SmsTransactionSuggestion => item !== null)
+    .sort((a, b) => b.timestamp - a.timestamp);
 }

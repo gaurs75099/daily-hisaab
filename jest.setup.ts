@@ -45,6 +45,12 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
         mockAsyncMemoryStore.has(k) ? mockAsyncMemoryStore.get(k)! : null,
       ]),
     ),
+    multiSet: jest.fn(async (entries: Array<[string, string]>) => {
+      entries.forEach(([k, v]) => mockAsyncMemoryStore.set(k, String(v)));
+    }),
+    multiRemove: jest.fn(async (keys: string[]) => {
+      keys.forEach(k => mockAsyncMemoryStore.delete(k));
+    }),
   },
 }));
 

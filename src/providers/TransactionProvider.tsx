@@ -24,6 +24,9 @@ import { shouldIgnoreSmsBody } from '../utils/smsParser';
 import { Transaction } from '../types/transaction';
 
 const DELETED_SMS_IDS_KEY = 'hisabbook.deletedSmsIds';
+const SMS_LAST_SYNC_KEY = 'hisabbook.smsLastSyncedAt';
+const SMS_FULL_HISTORY_KEY = 'hisabbook.smsFullHistoryV2';
+const SMS_INCREMENTAL_OVERLAP_MS = 3 * 86_400_000;
 
 export type SmsSyncResult = {
   importedCount: number;
@@ -217,7 +220,11 @@ export function TransactionProvider({
       dirtyRef.current = true;
       if (mode === 'replace') {
         deletedSmsIdsRef.current = new Set();
-        void AsyncStorage.removeItem(DELETED_SMS_IDS_KEY);
+        void AsyncStorage.multiRemove([
+          DELETED_SMS_IDS_KEY,
+          SMS_LAST_SYNC_KEY,
+          SMS_FULL_HISTORY_KEY,
+        ]);
         updateTransactionsState(() => items);
         return;
       }
@@ -244,8 +251,21 @@ export function TransactionProvider({
       setSmsSyncing(true);
 
       try {
+        const [fullHistoryDone, lastSyncedAtRaw] = await Promise.all([
+          AsyncStorage.getItem(SMS_FULL_HISTORY_KEY).catch(() => null),
+          AsyncStorage.getItem(SMS_LAST_SYNC_KEY).catch(() => null),
+        ]);
+        const parsedLastSync = Number(lastSyncedAtRaw);
+        const minDate =
+          fullHistoryDone === 'true' &&
+          Number.isFinite(parsedLastSync) &&
+          parsedLastSync > 0
+            ? Math.max(0, parsedLastSync - SMS_INCREMENTAL_OVERLAP_MS)
+            : undefined;
+
         const suggestions = await scanSmsForTransactions({
           requestPermission: options.requestPermission ?? false,
+          minDate,
         });
 
         const ignoredExistingIds = new Set(
@@ -311,7 +331,12 @@ export function TransactionProvider({
           upsertMany(toUpsert);
         }
 
-        lastAutoSyncAtRef.current = Date.now();
+        const syncedAt = Date.now();
+        lastAutoSyncAtRef.current = syncedAt;
+        await AsyncStorage.multiSet([
+          [SMS_LAST_SYNC_KEY, String(syncedAt)],
+          [SMS_FULL_HISTORY_KEY, 'true'],
+        ]).catch(() => {});
         return {
           importedCount,
           totalDetected: suggestions.length,

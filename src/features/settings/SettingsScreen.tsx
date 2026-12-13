@@ -102,7 +102,8 @@ export default function SettingsScreen() {
     setPinLockEnabled,
     lockApp,
   } = useAppPreferences();
-  const { transactions, restoreTransactions, syncSms } = useTransactions();
+  const { transactions, smsSyncing, restoreTransactions, syncSms } =
+    useTransactions();
   const { contentPadding, modalMaxWidth } = useResponsiveLayout();
 
   const [languageModal, setLanguageModal] = useState(false);
@@ -1896,6 +1897,37 @@ export default function SettingsScreen() {
                         ]}
                       >
                         Turn off in Phone Settings →
+                      </Text>
+                    </Pressable>
+                  )}
+                  {item.kind === 'sms' && smsActive && (
+                    <Pressable
+                      style={[
+                        styles.osRevokeLinkWrap,
+                        smsSyncing && { opacity: 0.5 },
+                      ]}
+                      disabled={smsSyncing}
+                      onPress={() => {
+                        void AsyncStorage.removeItem(
+                          'hisabbook.smsFullHistoryV2',
+                        ).then(() => {
+                          scheduleSmsSync();
+                          showInfoToast(
+                            'Re-scanning SMS',
+                            'Importing last 2 years in background.',
+                          );
+                        });
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.osRevokeLink,
+                          { color: themeColors.accent },
+                        ]}
+                      >
+                        {smsSyncing
+                          ? 'Scanning SMS history...'
+                          : 'Re-scan last 2 years of SMS'}
                       </Text>
                     </Pressable>
                   )}
