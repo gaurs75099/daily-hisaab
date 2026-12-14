@@ -42,6 +42,7 @@
   },
   "scripts": {
     "start": "expo start",
+    "postinstall": "node scripts/patch-android-deps.cjs",
     "android": "expo run:android",
     "android:apk": "node scripts/build-android-apk.cjs",
     "ios": "expo run:ios",

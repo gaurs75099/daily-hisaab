@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { patchAndroidDeps } = require('./patch-android-deps.cjs');
 
 const rootDir = path.resolve(__dirname, '..');
 const androidDir = path.join(rootDir, 'android');
@@ -25,6 +26,8 @@ function runCommand(cmd, args, cwd, env = process.env) {
 }
 
 function main() {
+  patchAndroidDeps();
+
   if (!fs.existsSync(androidDir)) {
     console.log('android/ folder not found. Running expo prebuild...');
     runCommand(
