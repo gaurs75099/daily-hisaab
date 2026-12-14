@@ -1,39 +1,116 @@
-
-name: Daily-Hisab Android APK Build
+name: Daily Hisaab CI & Android APK Release
 
 on:
   push:
     branches:
       - main
-
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  android-apk:
-    name: Generate Android APK
+  verify:
+    name: Typecheck, Lint & Test
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 22
           cache: npm
-
-      - name: Setup Expo and EAS
-        uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Android APK
-        run: eas build --platform android --profile preview --non-interactive --no-wait
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Expo ESLint check
+        env:
+          EXPO_NO_TELEMETRY: '1'
+        run: npx expo lint
+
+      - name: Run Jest test suite
+        run: npm test
+
+  android-apk-release:
+    name: Build Standalone Android APK & Publish Release
+    needs: verify
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Android native project (Expo Prebuild)
+        env:
+          EXPO_NO_TELEMETRY: '1'
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Build standalone Release APK (debug-signed for direct install)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Package APK with versioned filename
+        run: |
+          mkdir -p release-output
+          cp android/app/build/outputs/apk/release/app-release.apk "release-output/daily-hisaab-v1.0.0-build-${{ github.run_number }}.apk"
+          ls -lh release-output
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-hisaab-android-apk-${{ github.run_number }}
+          path: release-output/daily-hisaab-v1.0.0-build-${{ github.run_number }}.apk
+          retention-days: 14
+
+      - name: Publish GitHub Pre-Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Daily Hisaab v1.0.0 (Build ${{ github.run_number }})
+          prerelease: true
+          generate_release_notes: false
+          body: |
+            Automated standalone Android APK release built after all CI verification checks (`tsc`, `expo lint`, `npm test`) passed.
+
+            - **Commit:** `${{ github.sha }}`
+            - **Signing:** Debug-signed release bundle (installs directly on Android devices without Metro)
+          files: release-output/daily-hisaab-v1.0.0-build-${{ github.run_number }}.apk
+
+      - name: Optional EAS Cloud Preview Build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          if [ -n "$EXPO_TOKEN" ]; then
+            npx eas-cli@latest build --platform android --profile preview --non-interactive --no-wait
+          else
+            echo "EXPO_TOKEN secret not configured; skipping optional EAS cloud trigger."
+          fi
