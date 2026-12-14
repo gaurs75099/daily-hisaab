@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -31,9 +31,12 @@ import { translate, translateCategory } from '../../utils/translations';
 import { showInfoToast, showSuccessToast } from '../../utils/toast';
 import { Transaction } from '../../types/transaction';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 const HEADER_HEIGHT = 38;
 const ROW_TOTAL_HEIGHT = 88;
+
+export type SortField = 'date' | 'month' | 'day' | 'time' | 'amount';
+export type SortOrder = 'desc' | 'asc';
 
 export type TransactionFilterState = {
   type: 'all' | 'income' | 'expense';
@@ -41,7 +44,10 @@ export type TransactionFilterState = {
   wallet: string | null;
   source: 'all' | 'manual' | 'sms';
   dateRange: 'all' | 'today' | 'last7' | 'thisMonth' | 'lastMonth';
-  sortBy: 'newest' | 'highest' | 'lowest';
+  year: number | null;
+  month: number | null;
+  sortBy: SortField;
+  sortOrder: SortOrder;
 };
 
 const DEFAULT_FILTER: TransactionFilterState = {
@@ -50,8 +56,36 @@ const DEFAULT_FILTER: TransactionFilterState = {
   wallet: null,
   source: 'all',
   dateRange: 'all',
-  sortBy: 'newest',
+  year: null,
+  month: null,
+  sortBy: 'date',
+  sortOrder: 'desc',
 };
+
+const SORT_LABELS: Record<SortField, string> = {
+  date: 'Date',
+  month: 'Month',
+  day: 'Day',
+  time: 'Time',
+  amount: 'Amount',
+};
+
+function getTimeOfDayMs(timestamp: number): number {
+  const d = new Date(timestamp);
+  return (
+    d.getHours() * 3_600_000 +
+    d.getMinutes() * 60_000 +
+    d.getSeconds() * 1_000 +
+    d.getMilliseconds()
+  );
+}
+
+function formatMonthHeaderLabel(monthKey: string): string {
+  const [y, m] = monthKey.split('-');
+  const monthIdx = Number(m) - 1;
+  if (!y || !SHORT_MONTHS[monthIdx]) return monthKey;
+  return `${SHORT_MONTHS[monthIdx]} ${y}`;
+}
 
 type HistoryRowItem =
   | { kind: 'header'; id: string; label: string; netTotal: number }
@@ -90,6 +124,48 @@ function formatDateHeaderLabel(
   return `${dayNum} ${SHORT_MONTHS[monthIdx]}, ${y}`;
 }
 
+const DateHeaderRow = React.memo(function DateHeaderRow({
+  label,
+  netTotal,
+  mutedColor,
+  incomeColor,
+  expenseColor,
+  fontSize,
+}: {
+  label: string;
+  netTotal: number;
+  mutedColor: string;
+  incomeColor: string;
+  expenseColor: string;
+  fontSize: number;
+}) {
+  const isPositive = netTotal >= 0;
+  return (
+    <View style={styles.dateHeader}>
+      <Text
+        style={[
+          styles.dateHeaderLabel,
+          { color: mutedColor, fontSize },
+        ]}
+      >
+        {label}
+      </Text>
+      <Text
+        style={[
+          styles.dateHeaderTotal,
+          {
+            fontSize,
+            color: isPositive ? incomeColor : expenseColor,
+          },
+        ]}
+      >
+        {isPositive ? '+' : '-'}
+        {formatMoney(Math.abs(netTotal))}
+      </Text>
+    </View>
+  );
+});
+
 const HistoryScreenInner = React.memo(function HistoryScreenInner({
   themeColors,
   language,
@@ -110,6 +186,21 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [viewing, setViewing] = useState<Transaction | null>(null);
   const [visible, setVisible] = useState(false);
+
+  const visibleCountRef = useRef(visibleCount);
+  visibleCountRef.current = visibleCount;
+  const loadMoreLockRef = useRef(false);
+  const loadMoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (loadMoreTimerRef.current) {
+        clearTimeout(loadMoreTimerRef.current);
+        loadMoreTimerRef.current = null;
+      }
+      loadMoreLockRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!filterOpen) return;
@@ -152,6 +243,17 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
     return Array.from(set).slice(0, 12);
   }, [transactions]);
 
+  const availableYears = useMemo(() => {
+    const set = new Set<number>([new Date().getFullYear()]);
+    transactions.forEach(item => {
+      const y = Number(item.date.slice(0, 4));
+      if (Number.isInteger(y) && y >= 2000 && y <= 2100) {
+        set.add(y);
+      }
+    });
+    return Array.from(set).sort((a, b) => b - a);
+  }, [transactions]);
+
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filters.type !== 'all') count += 1;
@@ -159,7 +261,9 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
     if (filters.wallet) count += 1;
     if (filters.source !== 'all') count += 1;
     if (filters.dateRange !== 'all') count += 1;
-    if (filters.sortBy !== 'newest') count += 1;
+    if (filters.year !== null) count += 1;
+    if (filters.month !== null) count += 1;
+    if (filters.sortBy !== 'date' || filters.sortOrder !== 'desc') count += 1;
     return count;
   }, [filters]);
 
@@ -190,19 +294,36 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
       if (filters.dateRange === 'lastMonth' && !item.date.startsWith(lastMonthKey)) {
         return false;
       }
+      if (filters.year !== null && Number(item.date.slice(0, 4)) !== filters.year) {
+        return false;
+      }
+      if (filters.month !== null && Number(item.date.slice(5, 7)) !== filters.month) {
+        return false;
+      }
       if (!query) return true;
       return `${item.title || ''} ${item.category} ${item.note} ${item.wallet}`
         .toLowerCase()
         .includes(query);
     });
 
-    if (filters.sortBy === 'highest') {
-      return [...list].sort((a, b) => b.amount - a.amount);
-    }
-    if (filters.sortBy === 'lowest') {
-      return [...list].sort((a, b) => a.amount - b.amount);
-    }
-    return list;
+    const dir = filters.sortOrder === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      const tsA = a.timestamp ?? 0;
+      const tsB = b.timestamp ?? 0;
+      let cmp = 0;
+      if (filters.sortBy === 'date') {
+        cmp = a.date.localeCompare(b.date) || tsA - tsB;
+      } else if (filters.sortBy === 'month') {
+        cmp = a.date.slice(0, 7).localeCompare(b.date.slice(0, 7)) || tsA - tsB;
+      } else if (filters.sortBy === 'day') {
+        cmp = Number(a.date.slice(8, 10)) - Number(b.date.slice(8, 10)) || tsA - tsB;
+      } else if (filters.sortBy === 'time') {
+        cmp = getTimeOfDayMs(tsA) - getTimeOfDayMs(tsB) || tsA - tsB;
+      } else if (filters.sortBy === 'amount') {
+        cmp = a.amount - b.amount || tsA - tsB;
+      }
+      return cmp * dir;
+    });
   }, [transactions, filters, search]);
 
   const visibleTransactions = useMemo(
@@ -212,7 +333,7 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
 
   const groupedRows = useMemo<HistoryRowItem[]>(() => {
     if (visibleTransactions.length === 0) return [];
-    if (filters.sortBy !== 'newest') {
+    if (filters.sortBy !== 'date' && filters.sortBy !== 'month') {
       return visibleTransactions.map(tx => ({
         kind: 'item',
         id: tx.id,
@@ -225,33 +346,36 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
     const yesterdayKey = getLocalDateKey(
       new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1),
     );
+    const todayLabel = translate('today', language);
+    const yesterdayLabel = translate('yesterday', language);
+    const byMonth = filters.sortBy === 'month';
 
     const groups = new Map<string, Transaction[]>();
     for (const item of visibleTransactions) {
-      const list = groups.get(item.date);
+      const groupKey = byMonth ? item.date.slice(0, 7) : item.date;
+      const list = groups.get(groupKey);
       if (list) list.push(item);
-      else groups.set(item.date, [item]);
+      else groups.set(groupKey, [item]);
     }
 
-    const todayLabel = translate('today', language);
-    const yesterdayLabel = translate('yesterday', language);
-
     const rows: HistoryRowItem[] = [];
-    groups.forEach((items, dateKey) => {
+    groups.forEach((items, groupKey) => {
       const netTotal = items.reduce(
         (sum, tx) => sum + (tx.type === 'income' ? tx.amount : -tx.amount),
         0,
       );
       rows.push({
         kind: 'header',
-        id: `header-${dateKey}`,
-        label: formatDateHeaderLabel(
-          dateKey,
-          todayKey,
-          yesterdayKey,
-          todayLabel,
-          yesterdayLabel,
-        ),
+        id: `header-${groupKey}`,
+        label: byMonth
+          ? formatMonthHeaderLabel(groupKey)
+          : formatDateHeaderLabel(
+              groupKey,
+              todayKey,
+              yesterdayKey,
+              todayLabel,
+              yesterdayLabel,
+            ),
         netTotal,
       });
       for (const tx of items) {
@@ -276,22 +400,33 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
     });
   }, [groupedRows]);
 
+  const rowLayoutsRef = useRef(rowLayouts);
+  rowLayoutsRef.current = rowLayouts;
+
   const getItemLayout = useCallback(
     (_data: ArrayLike<HistoryRowItem> | null | undefined, index: number) => {
-      const layout = rowLayouts[index];
+      const layout = rowLayoutsRef.current[index];
       if (layout) {
         return { length: layout.length, offset: layout.offset, index };
       }
       return { length: ROW_TOTAL_HEIGHT, offset: index * ROW_TOTAL_HEIGHT, index };
     },
-    [rowLayouts],
+    [],
   );
 
   const loadMore = useCallback(() => {
+    if (loadMoreLockRef.current) return;
+    if (visibleCountRef.current >= filtered.length) return;
+    loadMoreLockRef.current = true;
+    if (loadMoreTimerRef.current) {
+      clearTimeout(loadMoreTimerRef.current);
+    }
+    loadMoreTimerRef.current = setTimeout(() => {
+      loadMoreTimerRef.current = null;
+      loadMoreLockRef.current = false;
+    }, 120);
     setVisibleCount(current =>
-      current < filtered.length
-        ? Math.min(current + PAGE_SIZE, filtered.length)
-        : current,
+      Math.min(current + PAGE_SIZE, filtered.length),
     );
   }, [filtered.length]);
 
@@ -347,33 +482,15 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
   const renderItem: ListRenderItem<HistoryRowItem> = useCallback(
     ({ item }) => {
       if (item.kind === 'header') {
-        const isPositive = item.netTotal >= 0;
         return (
-          <View style={styles.dateHeader}>
-            <Text
-              style={[
-                styles.dateHeaderLabel,
-                {
-                  color: themeColors.muted,
-                  fontSize: scaleFont(12, fontScale),
-                },
-              ]}
-            >
-              {item.label}
-            </Text>
-            <Text
-              style={[
-                styles.dateHeaderTotal,
-                {
-                  fontSize: scaleFont(12, fontScale),
-                  color: isPositive ? themeColors.income : themeColors.expense,
-                },
-              ]}
-            >
-              {isPositive ? '+' : '-'}
-              {formatMoney(Math.abs(item.netTotal))}
-            </Text>
-          </View>
+          <DateHeaderRow
+            label={item.label}
+            netTotal={item.netTotal}
+            mutedColor={themeColors.muted}
+            incomeColor={themeColors.income}
+            expenseColor={themeColors.expense}
+            fontSize={scaleFont(12, fontScale)}
+          />
         );
       }
       return (
@@ -404,16 +521,25 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
 
   const hasMore = visibleTransactions.length < filtered.length;
 
+  const listContentStyle = useMemo(
+    () => [styles.content, { paddingHorizontal: contentPadding }],
+    [contentPadding],
+  );
+
   const footerComponent = useMemo(() => {
     if (filtered.length === 0) return undefined;
     if (hasMore) {
       return (
-        <View style={styles.footer}>
+        <Pressable
+          style={styles.footer}
+          onPress={loadMore}
+          accessibilityLabel="Load more transactions"
+        >
           <ActivityIndicator size="small" color={themeColors.accent} />
           <Text style={[styles.footerText, { color: themeColors.muted }]}>
             Loading more... ({visibleTransactions.length} of {filtered.length})
           </Text>
-        </View>
+        </Pressable>
       );
     }
     return (
@@ -427,6 +553,7 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
   }, [
     filtered.length,
     hasMore,
+    loadMore,
     themeColors.accent,
     themeColors.muted,
     visibleTransactions.length,
@@ -463,6 +590,18 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
       onClear: () => setFilters(prev => ({ ...prev, dateRange: 'all' })),
     });
   }
+  if (filters.year !== null) {
+    activeChips.push({
+      label: `Year: ${filters.year}`,
+      onClear: () => setFilters(prev => ({ ...prev, year: null })),
+    });
+  }
+  if (filters.month !== null) {
+    activeChips.push({
+      label: `Month: ${SHORT_MONTHS[filters.month - 1] ?? filters.month}`,
+      onClear: () => setFilters(prev => ({ ...prev, month: null })),
+    });
+  }
   if (filters.category) {
     activeChips.push({
       label: translateCategory(filters.category, language),
@@ -484,13 +623,12 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
       onClear: () => setFilters(prev => ({ ...prev, source: 'all' })),
     });
   }
-  if (filters.sortBy !== 'newest') {
+  if (filters.sortBy !== 'date' || filters.sortOrder !== 'desc') {
+    const orderTag = filters.sortOrder === 'asc' ? 'ASC ↑' : 'DESC ↓';
     activeChips.push({
-      label:
-        filters.sortBy === 'highest'
-          ? translate('highestAmount', language)
-          : translate('lowestAmount', language),
-      onClear: () => setFilters(prev => ({ ...prev, sortBy: 'newest' })),
+      label: `Sort: ${SORT_LABELS[filters.sortBy]} (${orderTag})`,
+      onClear: () =>
+        setFilters(prev => ({ ...prev, sortBy: 'date', sortOrder: 'desc' })),
     });
   }
 
@@ -633,21 +771,20 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
       </View>
 
       <FlatList
+        testID="history-transaction-list"
         data={groupedRows}
         keyExtractor={keyExtractor}
         renderItem={renderItem}
         getItemLayout={getItemLayout}
-        contentContainerStyle={[
-          styles.content,
-          { paddingHorizontal: contentPadding },
-        ]}
+        contentContainerStyle={listContentStyle}
         onEndReached={loadMore}
-        onEndReachedThreshold={1.5}
-        initialNumToRender={20}
-        maxToRenderPerBatch={20}
+        onEndReachedThreshold={0.6}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
         updateCellsBatchingPeriod={16}
-        windowSize={21}
+        windowSize={11}
         removeClippedSubviews={false}
+        scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         refreshing={smsSyncing}
         onRefresh={handleRefresh}
@@ -814,7 +951,166 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
                     <Pressable
                       key={val}
                       onPress={() =>
-                        setDraftFilters(prev => ({ ...prev, dateRange: val }))
+                        setDraftFilters(prev => ({
+                          ...prev,
+                          dateRange: val,
+                          ...(val !== 'all' ? { year: null, month: null } : {}),
+                        }))
+                      }
+                      style={[
+                        styles.filterChip,
+                        {
+                          backgroundColor: selected
+                            ? themeColors.accentSoft
+                            : themeColors.surfaceElevated,
+                          borderColor: selected
+                            ? themeColors.accent
+                            : themeColors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          {
+                            color: selected
+                              ? themeColors.accent
+                              : themeColors.text,
+                          },
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text style={[styles.filterLabel, { color: themeColors.muted }]}>
+                Year
+              </Text>
+              <View style={styles.chipWrap}>
+                <Pressable
+                  onPress={() =>
+                    setDraftFilters(prev => ({ ...prev, year: null }))
+                  }
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor:
+                        draftFilters.year === null
+                          ? themeColors.accentSoft
+                          : themeColors.surfaceElevated,
+                      borderColor:
+                        draftFilters.year === null
+                          ? themeColors.accent
+                          : themeColors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      {
+                        color:
+                          draftFilters.year === null
+                            ? themeColors.accent
+                            : themeColors.text,
+                      },
+                    ]}
+                  >
+                    {translate('all', language)}
+                  </Text>
+                </Pressable>
+                {availableYears.map(yr => {
+                  const selected = draftFilters.year === yr;
+                  return (
+                    <Pressable
+                      key={`year-${yr}`}
+                      onPress={() =>
+                        setDraftFilters(prev => ({
+                          ...prev,
+                          year: selected ? null : yr,
+                          dateRange: 'all',
+                        }))
+                      }
+                      style={[
+                        styles.filterChip,
+                        {
+                          backgroundColor: selected
+                            ? themeColors.accentSoft
+                            : themeColors.surfaceElevated,
+                          borderColor: selected
+                            ? themeColors.accent
+                            : themeColors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          {
+                            color: selected
+                              ? themeColors.accent
+                              : themeColors.text,
+                          },
+                        ]}
+                      >
+                        {String(yr)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text style={[styles.filterLabel, { color: themeColors.muted }]}>
+                Month
+              </Text>
+              <View style={styles.chipWrap}>
+                <Pressable
+                  onPress={() =>
+                    setDraftFilters(prev => ({ ...prev, month: null }))
+                  }
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor:
+                        draftFilters.month === null
+                          ? themeColors.accentSoft
+                          : themeColors.surfaceElevated,
+                      borderColor:
+                        draftFilters.month === null
+                          ? themeColors.accent
+                          : themeColors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      {
+                        color:
+                          draftFilters.month === null
+                            ? themeColors.accent
+                            : themeColors.text,
+                      },
+                    ]}
+                  >
+                    {translate('all', language)}
+                  </Text>
+                </Pressable>
+                {SHORT_MONTHS.map((label, idx) => {
+                  const monthNum = idx + 1;
+                  const selected = draftFilters.month === monthNum;
+                  return (
+                    <Pressable
+                      key={`month-${label}`}
+                      onPress={() =>
+                        setDraftFilters(prev => ({
+                          ...prev,
+                          month: selected ? null : monthNum,
+                          dateRange: 'all',
+                        }))
                       }
                       style={[
                         styles.filterChip,
@@ -1047,9 +1343,11 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
               </Text>
               <View style={styles.chipWrap}>
                 {([
-                  ['newest', translate('newest', language)],
-                  ['highest', translate('highestAmount', language)],
-                  ['lowest', translate('lowestAmount', language)],
+                  ['date', SORT_LABELS.date],
+                  ['month', SORT_LABELS.month],
+                  ['day', SORT_LABELS.day],
+                  ['time', SORT_LABELS.time],
+                  ['amount', SORT_LABELS.amount],
                 ] as const).map(([val, label]) => {
                   const selected = draftFilters.sortBy === val;
                   return (
@@ -1057,6 +1355,50 @@ const HistoryScreenInner = React.memo(function HistoryScreenInner({
                       key={val}
                       onPress={() =>
                         setDraftFilters(prev => ({ ...prev, sortBy: val }))
+                      }
+                      style={[
+                        styles.filterChip,
+                        {
+                          backgroundColor: selected
+                            ? themeColors.accentSoft
+                            : themeColors.surfaceElevated,
+                          borderColor: selected
+                            ? themeColors.accent
+                            : themeColors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          {
+                            color: selected
+                              ? themeColors.accent
+                              : themeColors.text,
+                          },
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text style={[styles.filterLabel, { color: themeColors.muted }]}>
+                Order
+              </Text>
+              <View style={styles.chipWrap}>
+                {([
+                  ['desc', 'DESC ↓'],
+                  ['asc', 'ASC ↑'],
+                ] as const).map(([val, label]) => {
+                  const selected = draftFilters.sortOrder === val;
+                  return (
+                    <Pressable
+                      key={val}
+                      onPress={() =>
+                        setDraftFilters(prev => ({ ...prev, sortOrder: val }))
                       }
                       style={[
                         styles.filterChip,

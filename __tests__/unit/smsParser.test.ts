@@ -83,4 +83,107 @@ describe('smsParser', () => {
     expect(refund?.amount).toBe(799.5);
     expect(refund?.category).toBe('Refund');
   });
+
+  test('rejects AMC SIP purchase, CrowdReach service, bonus wallet, and non-bank SMS', () => {
+    const spamCases = [
+      {
+        sender: 'AM-NIPPON',
+        body: 'Dear Investor, Your SIP purchase of Rs. 999.95 in Nippon India Small Cap Fund has been processed.',
+      },
+      {
+        sender: 'VM-CRDRCH',
+        body: 'Rs. 500.00 credited to your wallet using CrowdReach service. Check balance now.',
+      },
+      {
+        sender: 'AD-RUMMY',
+        body: 'Congratulations! Rs. 250 bonus cash credited to your game wallet.',
+      },
+      {
+        sender: 'AX-MYSHOP',
+        body: 'Your order of Rs. 1,499.00 has been confirmed and paid.',
+      },
+      {
+        sender: 'MD-SOMETHING',
+        body: 'Rs. 1,200.00 credited to your points balance today.',
+      },
+    ];
+
+    for (const item of spamCases) {
+      expect(
+        parseSmsTransaction('spam-1', item.sender, item.body, 1_765_500_000_000),
+      ).toBeNull();
+    }
+  });
+
+  test('ignores merchant refund notifications while keeping real bank refund credits', () => {
+    const merchantRefundNotices = [
+      {
+        sender: 'VM-MEESHO',
+        body: 'Your refund of Rs. 499 for order #98211 has been sent to your bank account. - Meesho',
+      },
+      {
+        sender: 'AX-FLPKRT',
+        body: 'We have initiated your refund of Rs. 799.50 to your original payment method. It will reflect in your bank within 5 days.',
+      },
+      {
+        sender: 'AM-AMAZON',
+        body: 'Refund of Rs. 1,299.00 has been processed for your order and credited to your account shortly.',
+      },
+    ];
+
+    for (const notice of merchantRefundNotices) {
+      expect(shouldIgnoreSmsBody(notice.body)).toBe(true);
+      expect(
+        parseSmsTransaction(
+          'merchant-refund-1',
+          notice.sender,
+          notice.body,
+          1_765_500_000_000,
+        ),
+      ).toBeNull();
+    }
+
+    const bankCredit = parseSmsTransaction(
+      'bank-refund-1',
+      'SBIINB',
+      'Rs.499.00 credited to your SBI A/c XX8821 on 14-12-26 (UPI Ref 634512345678).',
+      1_765_500_000_000,
+    );
+    expect(bankCredit).not.toBeNull();
+    expect(bankCredit!.type).toBe('income');
+    expect(bankCredit!.amount).toBe(499);
+    expect(bankCredit!.wallet).toBe('SBI');
+  });
+
+  test('ignores Jio non-payment billing alerts and unknown/DRMREC senders', () => {
+    const jioNonPayment =
+      'Dear Customer, your JioFiber services are barred due to non payment of Rs. 999.00 on account no. 299123456. Pay now.';
+    expect(shouldIgnoreSmsBody(jioNonPayment)).toBe(true);
+    expect(
+      parseSmsTransaction(
+        'jio-nonpay-1',
+        'JD-JIOINF',
+        jioNonPayment,
+        1_765_500_000_000,
+      ),
+    ).toBeNull();
+
+    expect(
+      parseSmsTransaction(
+        'drmrec-1',
+        'VM-DRMREC',
+        'Rs. 500.00 credited to your A/c XX1234 via UPI Ref 998877.',
+        1_765_500_000_000,
+      ),
+    ).toBeNull();
+
+    expect(
+      parseSmsTransaction(
+        'unknown-1',
+        'AX-UNKNWN',
+        'Rs. 500.00 credited to your A/c XX1234 via UPI Ref 998877.',
+        1_765_500_000_000,
+      ),
+    ).toBeNull();
+  });
 });

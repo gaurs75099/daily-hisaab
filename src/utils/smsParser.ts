@@ -24,16 +24,56 @@ const FAILED_PATTERN =
   /\b(?:failed|declined|unsuccessful|insufficient\s+(?:bal|balance|funds)|could\s+not\s+be\s+processed|not\s+completed|rejected)\b/i;
 
 const REQUEST_OR_REMINDER_PATTERN =
-  /\b(?:has\s+requested|collect\s+request|payment\s+request|request\s+of\s+(?:rs\.?|inr|₹)|is\s+due\s+on|bill\s+(?:is\s+)?due|min(?:imum)?\s+due|total\s+due|due\s+date|pay\s+now\s+to\s+avoid|emi\s+(?:is\s+)?due|upcoming\s+emi|auto[\s-]?debit\s+scheduled|will\s+be\s+debited|mandate\s+created)\b/i;
+  /\b(?:has\s+requested|collect\s+request|payment\s+request|request\s+of\s+(?:rs\.?|inr|₹)|is\s+due\s+on|bill\s+(?:is\s+)?due|min(?:imum)?\s+due|total\s+due|due\s+date|pay\s+now\s+to\s+avoid|emi\s+(?:is\s+)?due|upcoming\s+emi|auto[\s-]?debit\s+scheduled|will\s+be\s+debited|mandate\s+created|non[\s-]?payment|overdue|unpaid|outstanding\s+(?:amount|dues?|bal(?:ance)?)|pending\s+(?:payment|dues?|bill)|services?\s+(?:are\s+|will\s+be\s+)?(?:suspended|barred|disconnected|deactivated)|disconnection|avoid\s+(?:disconnection|suspension|late\s+fee)|plan\s+(?:has\s+)?(?:expired|expiring)|jio\s*inf|drmrec)\b/i;
 
 const PROMO_PATTERN =
   /\b(?:pre[\s-]?approved|instant\s+loan|apply\s+now|get\s+(?:up\s*to|flat|instant)|win\s+(?:up\s*to|rs\.?|inr|₹)|offer\s+valid|use\s+code|coupon|voucher|expiring\s+soon|recharge\s+now|click\s+here|avail\s+now|congratulations!?\s+you\s+(?:are\s+eligible|can\s+get))\b/i;
 
 const INVESTMENT_NON_BANK_PATTERN =
-  /\b(?:cdsl|nsdl|demat|dp\s*id|bo\s*id|isin|folio(?:\s*no\.?)?|units?\s+(?:allotted|credited|debited|purchased|redeemed)|nav\s+of|allotment\s+of|allotted\s+(?:units|shares)|shares?\s+(?:credited|debited|purchased|sold|allotted)|equity\s+(?:order|trade|approved|purchase|sell|delivery|allotment|segment)|trade\s+confirm(?:ation)?|contract\s+note|nse\s+trade|bse\s+trade|edis|tpin|pledge|unpledge|mutual\s+fund\s+units?)\b/i;
+  /\b(?:cdsl|nsdl|demat|dp\s*id|bo\s*id|isin|folio(?:\s*no\.?)?|units?\s+(?:allotted|credited|debited|purchased|redeemed)|nav\s+of|allotment\s+of|allotted\s+(?:units|shares)|shares?\s+(?:credited|debited|purchased|sold|allotted)|equity\s+(?:order|trade|approved|purchase|sell|delivery|allotment|segment)|trade\s+confirm(?:ation)?|contract\s+note|nse\s+trade|bse\s+trade|edis|tpin|pledge|unpledge|mutual\s+fund\s+units?|your\s+sip\s+purchase|sip\s+purchase|lumpsum\s+purchase|mf\s+purchase|mutual\s+fund\s+(?:purchase|sip|order|allotment|redemption|switch|investment)|stamp\s+duty|cams|kfintech|mfcentral|sip\s+of\s+(?:rs\.?|inr|₹)[^.]*\b(?:processed|allotted|confirmed|purchased))\b/i;
 
 const ORDER_APPROVAL_NON_BANK_PATTERN =
   /\b(?:order\s+(?:has\s+been\s+)?(?:approved|executed|confirmed|placed|completed|processed)|sip\s+(?:order|request|mandate|instal?lment)?\s*(?:has\s+been\s+)?(?:approved|confirmed|registered|allotted|processed)|equity\b.*\b(?:approved|confirmed|allotted|executed)|(?:approved|confirmed|allotted|executed)\b.*\bequity\b|buy\s+order|sell\s+order|purchase\s+order|redemption\s+request|mandate\s+approved)\b/i;
+
+const THIRD_PARTY_SERVICE_OR_WALLET_PATTERN =
+  /\b(?:crowd\s*reach|using\s+crowd\s*reach|reward\s+points?|loyalty\s+points?|supercoins?|bonus\s+(?:cash|amount|wallet|credited)|promo(?:tional)?\s+(?:cash|wallet|credit)|gift\s+voucher|referral\s+bonus|wallet\s+bonus|game\s+wallet|fantasy\s+(?:cash|wallet)|rummy|dream11|loan\s+(?:approved|sanctioned|offer)|credit\s+limit\s+(?:increased|enhanced)|your\s+order\s+(?:is\s+)?(?:confirmed|shipped|delivered|out\s+for\s+delivery|placed)|booking\s+confirmed|invoice\s+generated)\b/i;
+
+const MERCHANT_REFUND_NOTIFICATION_PATTERN =
+  /\b(?:refund\s+(?:of\s+(?:rs\.?|inr|₹)?[\s\d,.]{0,40}\s*(?:for\s+(?:order|return|item)[\s\w#-]*)?)?(?:has\s+been\s+|is\s+)?(?:initiated|issued|processed|sent|dispatched|triggered|submitted)|we\s+have\s+(?:initiated|processed|issued|sent)\s+(?:a\s+|your\s+)?refund|refund\s+(?:will\s+be|should\s+be|may\s+take)\s+(?:credited|reflected)|for\s+(?:your\s+)?order\b[\s\S]{0,80}\brefund\b|\brefund\b[\s\S]{0,80}\bfor\s+(?:your\s+)?order\b|will\s+reflect\s+in\s+(?:your\s+)?(?:bank|account)\s+within\s+\d+)\b/i;
+
+const BANK_ACCOUNT_OR_CARD_SIGNAL =
+  /\b(?:a\/c|acct|account\s*(?:no\.?|number|ending|xx|\*+|\d{3,})|ac\s*(?:no\.?|xx|\*+|\d{3,})|x{2,}\d{3,4}|\*{2,}\d{3,4}|ending\s+(?:with\s+)?\d{3,4}|debit\s+card|credit\s+card|card\s+(?:no\.?|ending|xx|\*+)|avl\.?\s*bal|avail(?:able)?\s+bal(?:ance)?|closing\s+bal(?:ance)?|clear\s+bal(?:ance)?)\b/i;
+
+const BANK_RAIL_SIGNAL =
+  /\b(?:upi\s*(?:ref|id|txn|\/dr|\/cr)|vpa\b|imps\b|neft\b|rtgs\b|nach\b|ecs\b|autopay\b|atm\s*(?:wdl|withdrawal|cash)|pos\s+txn|rrn\b|utr\b)\b/i;
+
+const KNOWN_BANK_SENDER_ID =
+  /\b(?:hdfcbk|hdfcbn|sbiinb|sbipsg|sbiupi|sbicrd|sbibnk|cbssbi|icicib|axisbk|kotakb|pnbsms|pnbank|bobtxn|bobcrd|canbnk|indusb|idfcfb|yesbnk|fedbnk|unionb|boiind|centbk|iobchn|ucobnk|indbnk|idbibk|rblbnk|scbank|citibk|hsbcin|amexin|paytmb|airbnk|jiobnk|aubank|bandhn|kvbank|sibsms|csbbnk|dbsbnk|finobk|ippb|nsdlbk)\b/i;
+
+const KNOWN_BANK_NAME_IN_BODY =
+  /\b(?:hdfc\s+bank|state\s+bank(?:\s+of\s+india)?|sbi\b|icici\s+bank|axis\s+bank|kotak(?:\s+mahindra)?\s+bank|punjab\s+national\s+bank|pnb\b|bank\s+of\s+baroda|canara\s+bank|indusind\s+bank|idfc\s+first\s+bank|yes\s+bank|federal\s+bank|union\s+bank|bank\s+of\s+india|central\s+bank|indian\s+bank|indian\s+overseas\s+bank|uco\s+bank|idbi\s+bank|rbl\s+bank|standard\s+chartered|citibank|hsbc|american\s+express|amex|paytm\s+payments?\s+bank|airtel\s+payments?\s+bank|jio\s+payments?\s+bank|au\s+(?:small\s+finance\s+)?bank|bandhan\s+bank|dbs\s+bank|fino\s+payments?\s+bank|india\s+post\s+payments?\s+bank|karnataka\s+bank|karur\s+vysya\s+bank|south\s+indian\s+bank|csb\s+bank|equitas\s+bank|ujjivan\s+bank)\b/i;
+
+const NON_BANK_MERCHANT_SENDER_ID =
+  /\b(?:meesho|flpkrt|flipkt|amazon|amzn|myntra|ajio|nykaa|swiggy|zomato|blnkit|zepto|bigbsk|crdrch|nippon|cams|kfint|groww|zerodh|upstox|angel|dream1|dream11|my11c|mpl|zupee|winzo|rummy|jioinf|jiofib|jiosms|airtel|airinf|vicare|vodafn|bsnl|tataply|dishtv|drmrec)\b/i;
+
+export function isGenuineBankOrPaymentSms(
+  sender: string,
+  cleanBody: string,
+): boolean {
+  const cleanSender = sender.replace(/^[A-Z]{2}[- ]/i, '').trim();
+  if (NON_BANK_MERCHANT_SENDER_ID.test(cleanSender)) {
+    return false;
+  }
+  if (KNOWN_BANK_SENDER_ID.test(cleanSender)) {
+    return true;
+  }
+  return (
+    KNOWN_BANK_NAME_IN_BODY.test(cleanBody) &&
+    (BANK_ACCOUNT_OR_CARD_SIGNAL.test(cleanBody) ||
+      BANK_RAIL_SIGNAL.test(cleanBody) ||
+      /\bpayments?\s+bank\b/i.test(cleanBody))
+  );
+}
 
 export function shouldIgnoreSmsBody(body: string): boolean {
   const cleanBody = body.replace(/\s+/g, ' ').trim();
@@ -44,7 +84,9 @@ export function shouldIgnoreSmsBody(body: string): boolean {
     REQUEST_OR_REMINDER_PATTERN.test(cleanBody) ||
     PROMO_PATTERN.test(cleanBody) ||
     INVESTMENT_NON_BANK_PATTERN.test(cleanBody) ||
-    ORDER_APPROVAL_NON_BANK_PATTERN.test(cleanBody)
+    ORDER_APPROVAL_NON_BANK_PATTERN.test(cleanBody) ||
+    THIRD_PARTY_SERVICE_OR_WALLET_PATTERN.test(cleanBody) ||
+    MERCHANT_REFUND_NOTIFICATION_PATTERN.test(cleanBody)
   );
 }
 
@@ -285,7 +327,11 @@ export function parseSmsTransaction(
   timestamp: number,
 ): SmsTransactionSuggestion | null {
   const cleanBody = body.replace(/\s+/g, ' ').trim();
-  if (!cleanBody || shouldIgnoreSmsBody(cleanBody)) {
+  if (
+    !cleanBody ||
+    shouldIgnoreSmsBody(cleanBody) ||
+    !isGenuineBankOrPaymentSms(sender, cleanBody)
+  ) {
     return null;
   }
 
