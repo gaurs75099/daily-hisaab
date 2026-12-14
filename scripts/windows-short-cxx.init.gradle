@@ -1,0 +1,25 @@
+allprojects { proj ->
+    def configureShortCxx = {
+        def baseDir = System.getProperty("dh.cxx.dir", "D:/dh_cxx")
+        def targetDir = new File(baseDir, proj.name)
+        def components = proj.extensions.findByName("androidComponents")
+        if (components != null) {
+            components.finalizeDsl { androidDsl ->
+                def cmakeExt = androidDsl.externalNativeBuild?.cmake
+                if (cmakeExt != null) {
+                    cmakeExt.buildStagingDirectory = targetDir
+                    if (proj.path == ":app") {
+                        println "[short-cxx] ${proj.path} -> ${targetDir}"
+                    }
+                }
+            }
+        }
+    }
+
+    proj.plugins.withId("com.android.application") {
+        configureShortCxx()
+    }
+    proj.plugins.withId("com.android.library") {
+        configureShortCxx()
+    }
+}

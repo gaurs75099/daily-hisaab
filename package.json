@@ -43,6 +43,7 @@
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
+    "android:apk": "node scripts/build-android-apk.cjs",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
@@ -52,6 +53,15 @@
     "test:integration": "jest __tests__/integration",
     "test:coverage": "jest --coverage",
     "profile:memory": "node --expose-gc ./node_modules/jest/bin/jest.js __tests__/integration/memoryLeakAndCleanup.test.tsx --runInBand"
+  },
+  "expo": {
+    "autolinking": {
+      "android": {
+        "exclude": [
+          "react-native-gesture-handler"
+        ]
+      }
+    }
   },
   "private": true
 }
